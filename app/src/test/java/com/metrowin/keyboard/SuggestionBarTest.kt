@@ -212,6 +212,50 @@ class SuggestionBarTest {
         assertEquals(listOf("a", "b", "c"), bar.slotsForTest().filterNotNull().map { it.text })
     }
 
+    @Test fun cursorCompassConsumesTouchesAndRestoresTheQuickButtonAfterRelease() {
+        bar.setCursorCompassEnabled(true)
+        bar.setCursorCompassActive(true)
+        tap(farRight)
+        assertTrue("the hidden quick button cannot be activated", tools.isEmpty())
+
+        bar.setCursorCompassActive(false)
+        tap(farRight)
+        assertEquals("the quick button works again after release", listOf(Tool.CLIPBOARD), tools)
+    }
+
+    @Test fun cursorCompassIsOptInAndAccumulatesRelativeCursorSteps() {
+        val originalSlots = bar.slotsForTest()
+
+        // It is disabled by default, and requests to activate or move it are ignored.
+        bar.setCursorCompassActive(true)
+        bar.moveCursorCompass(4, -2)
+        assertFalse(bar.cursorCompassActiveForTest())
+        assertArrayEquals(intArrayOf(0, 0), bar.cursorCompassValuesForTest())
+
+        bar.setCursorCompassEnabled(true)
+        bar.setCursorCompassActive(true)
+        assertTrue(bar.cursorCompassActiveForTest())
+        assertArrayEquals(intArrayOf(0, 0), bar.cursorCompassValuesForTest())
+
+        bar.moveCursorCompass(4, -2)
+        bar.moveCursorCompass(-1, -3)
+        assertArrayEquals(intArrayOf(3, -5), bar.cursorCompassValuesForTest())
+        assertEquals("the suggestions are retained underneath the compass", originalSlots, bar.slotsForTest())
+
+        bar.setCursorCompassActive(false)
+        assertFalse(bar.cursorCompassActiveForTest())
+        bar.moveCursorCompass(10, 10) // Movement after release must not change the last readout.
+        assertArrayEquals(intArrayOf(3, -5), bar.cursorCompassValuesForTest())
+
+        // A new hold establishes a fresh origin.
+        bar.setCursorCompassActive(true)
+        assertArrayEquals(intArrayOf(0, 0), bar.cursorCompassValuesForTest())
+
+        // Turning the option off immediately returns to the normal bar.
+        bar.setCursorCompassEnabled(false)
+        assertFalse(bar.cursorCompassActiveForTest())
+    }
+
     @Test fun theIntroFadesTheWordsInAndEndsFullyVisible() {
         bar.playIntro()
         idle()

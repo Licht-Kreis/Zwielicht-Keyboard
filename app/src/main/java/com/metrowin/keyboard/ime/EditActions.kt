@@ -50,12 +50,22 @@ class EditActions(private val connection: () -> InputConnection?, private val ke
         return true
     }
 
-    fun undo() { val c = connection() ?: return; if (!c.performContextMenuAction(android.R.id.undo)) keys(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON) }
-    fun redo() { val c = connection() ?: return; if (!c.performContextMenuAction(android.R.id.redo)) keys(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON) }
-    fun selectAll() { connection()?.performContextMenuAction(android.R.id.selectAll) }
-    fun cut() { val c = connection() ?: return; c.getSelectedText(0)?.let { noteDeleted(it) }; c.performContextMenuAction(android.R.id.cut) }
-    fun copy() { connection()?.performContextMenuAction(android.R.id.copy) }
-    fun paste() { connection()?.performContextMenuAction(android.R.id.paste) }
+    /** Use the editor's native action when available; otherwise send its conventional keyboard shortcut. */
+    private fun performOrShortcut(action: Int, key: Int, meta: Int = KeyEvent.META_CTRL_ON) {
+        val c = connection() ?: return
+        if (!c.performContextMenuAction(action)) keys(key, meta)
+    }
+
+    fun undo() = performOrShortcut(android.R.id.undo, KeyEvent.KEYCODE_Z)
+    fun redo() = performOrShortcut(android.R.id.redo, KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)
+    fun selectAll() = performOrShortcut(android.R.id.selectAll, KeyEvent.KEYCODE_A)
+    fun cut() {
+        val c = connection() ?: return
+        c.getSelectedText(0)?.let { noteDeleted(it) }
+        if (!c.performContextMenuAction(android.R.id.cut)) keys(KeyEvent.KEYCODE_X, KeyEvent.META_CTRL_ON)
+    }
+    fun copy() = performOrShortcut(android.R.id.copy, KeyEvent.KEYCODE_C)
+    fun paste() = performOrShortcut(android.R.id.paste, KeyEvent.KEYCODE_V)
 
     /** The text on the clipboard without its formatting. */
     fun pastePlain(text: CharSequence?) { if (!text.isNullOrEmpty()) connection()?.commitText(text.toString(), 1) }

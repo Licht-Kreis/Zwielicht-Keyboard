@@ -1,5 +1,6 @@
 package com.metrowin.keyboard.ui
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -11,6 +12,7 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import com.metrowin.keyboard.calibration.Bias
 import com.metrowin.keyboard.calibration.Calibrator
 import com.metrowin.keyboard.calibration.HitAreas
@@ -118,10 +120,20 @@ class KeyboardView(context: Context) : View(context) {
     private var bias: DoubleArray? = null
     private var keyAdjust: Map<Char, FloatArray>? = null
     private var holdSymbolsEmoji = true
+    private var cursorCompassEnabled = false
+    private var stickEngaged = false
+    private var cursorDimProgress = 0f
+    private var cursorDimAnim: ValueAnimator? = null
+    private val cursorDimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stick = PointerStick(this, object : PointerStick.Host {
         override fun stickMoved(dx: Int, dy: Int) { listener?.onStickMove(dx, dy, pointers.isNotEmpty()) }
         override fun stickPulse(strength: Float, ms: Int) { listener?.onPulse(strength, ms) }
-        override fun stickEngaged(on: Boolean) { listener?.onStickEngaged(on) }
+        override fun stickEngaged(on: Boolean) {
+            stickEngaged = on
+            animateCursorDim(if (cursorCompassEnabled && on) 1f else 0f)
+            listener?.onStickEngaged(on)
+            invalidate()
+        }
     })
     private var taskItems: List<TaskItem> = emptyList()
     private var taskPointer: Pointer? = null
@@ -260,6 +272,41 @@ class KeyboardView(context: Context) : View(context) {
         stick.configure(on, right, color)
         page?.let { stick.layout(it.rows) }
         invalidate()
+    }
+
+    /** Whether holding the precision stick should dim the keys while the suggestion bar shows its cursor compass. */
+    fun setCursorCompassEnabled(on: Boolean) {
+        if (cursorCompassEnabled == on) return
+        cursorCompassEnabled = on
+        animateCursorDim(if (on && stickEngaged) 1f else 0f)
+        invalidate()
+    }
+
+    private fun animateCursorDim(target: Float) {
+        cursorDimAnim?.let { cursorDimAnim = null; it.cancel() }
+        if (!isAttachedToWindow) {
+            cursorDimProgress = target
+            invalidate()
+            return
+        }
+        val animator = ValueAnimator.ofFloat(cursorDimProgress, target).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener {
+                cursorDimProgress = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (cursorDimAnim !== animation) return
+                    cursorDimAnim = null
+                    cursorDimProgress = target
+                    invalidate()
+                }
+            })
+        }
+        cursorDimAnim = animator
+        animator.start()
     }
     /** Whether the keyboard should work out where each letter was tapped (only the correction uses it). */
     fun setWantTouch(on: Boolean) { wantTouch = on }
@@ -572,11 +619,23 @@ class KeyboardView(context: Context) : View(context) {
         drawBackground(canvas, c)
         val corner = dp(c.cornerDp)
         for (k in p.keys) drawKey(canvas, k, c, corner)
+        if (cursorDimProgress > 0.001f) drawCursorDim(canvas, p, corner)
         stick.draw(canvas, c)
         drawPopup(canvas, c)
         drawPreview(canvas, c)
         drawTrail(canvas, c)
         drawTask(canvas, c)
+    }
+
+    /** A light black veil over key faces only; the pointing stick is drawn afterwards and stays bright. */
+    private fun drawCursorDim(canvas: Canvas, p: KeyboardPage, corner: Float) {
+        val alpha = (0x30 * cursorDimProgress).toInt().coerceIn(0, 0x30)
+        if (alpha == 0) return
+        cursorDimPaint.color = (alpha shl 24)
+        for (key in p.keys) {
+            rect.set(key.left, key.top, key.right, key.bottom)
+            canvas.drawRoundRect(rect, corner, corner, cursorDimPaint)
+        }
     }
 
     private fun drawBackground(canvas: Canvas, c: KeyboardColors) {
@@ -1012,6 +1071,8 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        cursorDimAnim?.let { cursorDimAnim = null; it.cancel() }
+        cursorDimProgress = 0f
         super.onDetachedFromWindow()
         pointers.clear(); closeTask(); stick.detach()
     }

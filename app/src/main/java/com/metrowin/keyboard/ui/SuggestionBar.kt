@@ -6,7 +6,10 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
@@ -19,6 +22,8 @@ import com.metrowin.keyboard.theme.ColorMath
 import com.metrowin.keyboard.theme.KeyboardColors
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What the toolbox offers. The same list feeds the quick button setting. */
@@ -52,9 +57,9 @@ data class Slot(
  * The strip above the keys, laid out like an app bar. On the left the microphone (always, if the setting is on; while dictating it
  * is the one in colour) and the three dots that open the toolbox; in the middle the suggestions (or the tools, when the toolbox is
  * open); on the right a quick button that goes straight to one tool, with a dot when something new was copied, unless the setting
- * says there is none. The middle is a strip of suggestions, three of them in view: the word the keyboard is going to use, in bold, in
- * the middle, with its neighbours either side; the finger slides the strip sideways to bring the others into view, the likeliest
- * nearest. The strip is not locked to pages: it goes where the finger takes it and where a flick throws it, but the bold word has a
+ * says there is none. The middle is a strip of suggestions: up to three, five or seven can be visible depending on screen width and
+ * the length of their words. The word the keyboard is going to use stays in bold in the middle, with its neighbours either side.
+ * The finger slides the strip sideways to bring further candidates into view, the likeliest nearest. The strip is not locked to pages: it goes where the finger takes it and where a flick throws it, but the bold word has a
  * notch, a shallow dip that holds the strip a little as it passes and catches it if it is slow, with a strong tick of vibration (the
  * other words give a light one as they pass the middle). The buttons at the two ends stay where they are. Dictation replaces the
  * middle with "Listening…" and a flat Metro waveform of what the microphone hears. A short status text (a GIF search) can take the
@@ -75,7 +80,7 @@ class SuggestionBar(context: Context) : View(context) {
     var listener: Listener? = null
     private var colors: KeyboardColors? = null
     private var slots: List<Slot?> = listOf(null, null, null)
-    private var more: List<Slot> = emptyList()   // the suggestions after the first three: they go either side of the three, alternately
+    private var more: List<Slot> = emptyList()   // candidates beyond the three primary positions; they go either side, alternately
     private var ranked = false                   // a list in order of preference (Japanese conversions, emoji) rather than the word and its neighbours
     private var toolsOpen = false
     private var menuButton = true             // the three dots; left out when SpaceTask is the menu
@@ -87,6 +92,11 @@ class SuggestionBar(context: Context) : View(context) {
     private var voiceAnim: ValueAnimator? = null
     private val levels = FloatArray(LEVELS)      // what the microphone heard, newest last
     private var quick: Tool? = Tool.CLIPBOARD
+    // The cursor compass temporarily replaces drawing of the whole bar, without changing its suggestions or controls.
+    private var cursorCompassEnabled = false
+    private var cursorCompassActive = false
+    private var cursorX = 0
+    private var cursorY = 0
     private var badge = false
     private var pressedIndex = NONE
     private var downY = 0f
@@ -96,6 +106,7 @@ class SuggestionBar(context: Context) : View(context) {
     private val hold = Runnable { held() }
     private var downX = 0f
     private var dragging = false
+    private var ignoreTouchesUntilUp = false
     private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
     // The fade of the three cells. [slots] is always where the bar is going (what the tests and the touches see); these only say how
     // it is drawn on the way: the word that was in a cell fades out ([ghost]) while the new one fades in, over one shared progress.
@@ -110,6 +121,24 @@ class SuggestionBar(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
+    // The compass is a scrolling heading tape. Animations are finite: no per-frame loop runs while the stick is held.
+    private var compassTransition = 0f
+    private var compassTransitionAnim: ValueAnimator? = null
+    private var compassDisplayedX = 0f
+    private var compassDisplayedY = 0f
+    private var compassCoordinatesAnim: ValueAnimator? = null
+    private var compassNeedleAngle = 0f
+    private var compassNeedleAnim: ValueAnimator? = null
+    private var compassPulse = 0f
+    private var compassPulseAnim: ValueAnimator? = null
+    private var compassGradient: LinearGradient? = null
+    private var compassGradientWidth = -1
+    private var compassGradientHeight = -1
+    private var compassGradientAccent = 0
+    private val compassBackground = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val compassPanel = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val compassText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val compassGuide = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     // The tool the quick button already offers is not repeated in the toolbox, nor the microphone when it has its own place.
     private val tools get() = Tool.entries.filter { it != quick && !(micButton && it == Tool.MIC) }
 
@@ -219,6 +248,12 @@ class SuggestionBar(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         endFade(); stopVoiceAnim(); stopStrip()
         introAnim?.let { introAnim = null; it.cancel() }; intro = 1f
+        compassTransitionAnim?.let { compassTransitionAnim = null; it.cancel() }
+        compassCoordinatesAnim?.let { compassCoordinatesAnim = null; it.cancel() }
+        compassNeedleAnim?.let { compassNeedleAnim = null; it.cancel() }
+        compassPulseAnim?.let { compassPulseAnim = null; it.cancel() }
+        compassTransition = if (cursorCompassEnabled && cursorCompassActive) 1f else 0f
+        compassPulse = 0f
         super.onDetachedFromWindow()
     }
 
@@ -232,6 +267,169 @@ class SuggestionBar(context: Context) : View(context) {
     internal fun fadingForTest() = fadeAnim != null
 
     fun setStatus(text: String?) { status = text; invalidate() }
+
+    /** Enables the optional compass; disabling it animates back to the ordinary suggestion bar. */
+    fun setCursorCompassEnabled(on: Boolean) {
+        if (cursorCompassEnabled == on) return
+        cursorCompassEnabled = on
+        if (!on) {
+            cursorCompassActive = false
+            contentDescription = null
+            animateCompassTransition(0f)
+        }
+        invalidate()
+    }
+
+    /** Starts or ends the compass display. Each new hold starts at the relative origin (0, 0). */
+    fun setCursorCompassActive(on: Boolean) {
+        if (on && !cursorCompassEnabled) return
+        if (cursorCompassActive == on) return
+        cursorCompassActive = on
+        if (on) {
+            cursorX = 0; cursorY = 0
+            compassDisplayedX = 0f; compassDisplayedY = 0f
+            compassNeedleAngle = 0f
+            animateCompassNeedle(0f, 0f)
+            // A gesture already in progress must not complete against the now-hidden suggestion bar.
+            if (fingerDown) {
+                ignoreTouchesUntilUp = true
+                removeCallbacks(hold)
+                fingerDown = false; dragging = false; heldFired = false; pressedIndex = NONE
+                tracker?.recycle(); tracker = null
+            }
+            updateCompassDescription()
+            animateCompassTransition(1f)
+        } else {
+            contentDescription = null
+            animateCompassTransition(0f)
+        }
+        invalidate()
+    }
+
+    private fun animateCompassTransition(target: Float) {
+        compassTransitionAnim?.let { compassTransitionAnim = null; it.cancel() }
+        if (!isAttachedToWindow) {
+            compassTransition = target
+            invalidate()
+            return
+        }
+        val animator = ValueAnimator.ofFloat(compassTransition, target).apply {
+            duration = COMPASS_TRANSITION_MS
+            interpolator = DecelerateInterpolator(1.7f)
+            addUpdateListener { compassTransition = it.animatedValue as Float; invalidate() }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (compassTransitionAnim !== animation) return
+                    compassTransitionAnim = null
+                    compassTransition = target
+                    invalidate()
+                }
+            })
+        }
+        compassTransitionAnim = animator
+        animator.start()
+    }
+
+    private fun animateCompassNeedle(dx: Float, dy: Float) {
+        val target = if (dx == 0f && dy == 0f) 0f else Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
+        compassNeedleAnim?.let { compassNeedleAnim = null; it.cancel() }
+        var delta = (target - compassNeedleAngle) % 360f
+        if (delta > 180f) delta -= 360f
+        if (delta < -180f) delta += 360f
+        val start = compassNeedleAngle
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = COMPASS_NEEDLE_MS
+            interpolator = DecelerateInterpolator(1.8f)
+            addUpdateListener {
+                compassNeedleAngle = start + delta * (it.animatedValue as Float)
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (compassNeedleAnim !== animation) return
+                    compassNeedleAnim = null
+                    compassNeedleAngle = start + delta
+                    invalidate()
+                }
+            })
+        }
+        compassNeedleAnim = animator
+        animator.start()
+    }
+
+    private fun animateCompassCoordinates() {
+        compassCoordinatesAnim?.let { compassCoordinatesAnim = null; it.cancel() }
+        val fromX = compassDisplayedX
+        val fromY = compassDisplayedY
+        val toX = cursorX.toFloat()
+        val toY = cursorY.toFloat()
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = COMPASS_COORDINATES_MS
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener {
+                val p = it.animatedValue as Float
+                compassDisplayedX = fromX + (toX - fromX) * p
+                compassDisplayedY = fromY + (toY - fromY) * p
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (compassCoordinatesAnim !== animation) return
+                    compassCoordinatesAnim = null
+                    compassDisplayedX = toX
+                    compassDisplayedY = toY
+                    invalidate()
+                }
+            })
+        }
+        compassCoordinatesAnim = animator
+        animator.start()
+    }
+
+    private fun pulseCompass() {
+        compassPulseAnim?.let { compassPulseAnim = null; it.cancel() }
+        val animator = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = COMPASS_PULSE_MS
+            interpolator = DecelerateInterpolator(2f)
+            addUpdateListener { compassPulse = it.animatedValue as Float; invalidate() }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (compassPulseAnim !== animation) return
+                    compassPulseAnim = null
+                    compassPulse = 0f
+                    invalidate()
+                }
+            })
+        }
+        compassPulseAnim = animator
+        animator.start()
+    }
+
+    /** Adds the actual cursor steps emitted by the pointing stick, not raw finger displacement. */
+    fun moveCursorCompass(dx: Int, dy: Int) {
+        if (!cursorCompassEnabled || !cursorCompassActive || (dx == 0 && dy == 0)) return
+        cursorX = (cursorX.toLong() + dx).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        cursorY = (cursorY.toLong() + dy).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        updateCompassDescription()
+        animateCompassCoordinates()
+        animateCompassNeedle(dx.toFloat(), dy.toFloat())
+        pulseCompass()
+        invalidate()
+    }
+
+    private fun updateCompassDescription() {
+        contentDescription = "Cursor movement, X ${compassValue(cursorX)}, Y ${compassValue(cursorY)}"
+    }
+
+    private fun compassValue(value: Int): String {
+        val sign = if (value < 0) "−" else "+"
+        return sign + kotlin.math.abs(value.toLong()).toString().padStart(3, '0')
+    }
+
+    internal fun cursorCompassActiveForTest() = cursorCompassActive
+    internal fun cursorCompassValuesForTest() = intArrayOf(cursorX, cursorY)
+    internal fun cursorCompassTransitionForTest() = compassTransition
+    internal fun cursorCompassNeedleAngleForTest() = compassNeedleAngle
 
     /** Dictation is on: the microphone goes to the left in colour, "Listening…" and the waveform take the middle. */
     fun setVoiceActive(on: Boolean) {
@@ -297,7 +495,9 @@ class SuggestionBar(context: Context) : View(context) {
     private var xs = FloatArray(0)             // where each item begins on the strip: 0 is the left edge of the first of the three, at rest
     private var ws = FloatArray(0)
     private var laidFor = -1f                  // the width of the middle that xs and ws were worked out for, and for which items
+    private var laidHeight = -1f               // text measurement also depends on the measured bar height
     private var laidVersion = -1
+    private var laidVisibleCount = -1
     private var version = 0
     private var canScroll = false
     private val physics = StripPhysics { tick(it) }
@@ -313,6 +513,52 @@ class SuggestionBar(context: Context) : View(context) {
     var haptic: ((Float, Int) -> Unit)? = null
 
     private fun flat() = ranked || slots.size > 3
+
+    /**
+     * The width left for words, not the device's overall width: the microphone, toolbox and quick button have already been taken out.
+     * A 72dp cell remains comfortable to read, so wider layouts grow from three to five and then seven suggestions.
+     */
+    private fun targetVisibleCount(w: Float): Int = when {
+        w >= dp(SEVEN_SUGGESTIONS_MIN_DP) -> 7
+        w >= dp(FIVE_SUGGESTIONS_MIN_DP) -> 5
+        else -> 3
+    }
+
+    /** Width a candidate needs at the normal text size, including its horizontal breathing room. */
+    private fun candidateWidth(item: Item, maxWidth: Float): Float {
+        val slot = item.slot ?: return dp(48f).coerceAtMost(maxWidth)
+        style(slot.best, slot.phrase)
+        val textWidth = paint.measureText(shown(slot))
+        return maxOf(dp(MIN_SUGGESTION_CELL_DP), textWidth + PAD * 1.6f).coerceAtMost(maxWidth)
+    }
+
+    /** The best ordinary suggestion stays centred; use a smaller odd window when its words need more room. */
+    private fun centredVisibleCount(w: Float, itemCount: Int, pivot: Int): Int {
+        val symmetric = 2 * minOf(pivot, itemCount - pivot - 1) + 1
+        var count = minOf(targetVisibleCount(w), symmetric.coerceAtLeast(1))
+        if (count % 2 == 0) count--
+
+        while (count > 1) {
+            val half = count / 2
+            val first = pivot - half
+            val last = pivot + half
+            val required = (first..last).sumOf { candidateWidth(items[it], w).toDouble() }.toFloat()
+            if (required <= w) break
+            count -= 2
+        }
+        return count.coerceAtLeast(1)
+    }
+
+    /** Ranked lists start at the left, so remove trailing visible candidates until their full labels fit. */
+    private fun rankedVisibleCount(w: Float, itemCount: Int): Int {
+        var count = minOf(targetVisibleCount(w), itemCount).coerceAtLeast(1)
+        while (count > 1) {
+            val required = (0 until count).sumOf { candidateWidth(items[it], w).toDouble() }.toFloat()
+            if (required <= w) break
+            count--
+        }
+        return count
+    }
 
     /**
      * The strip from the three suggestions and the others: the word the keyboard will use stays in the middle, and the others go either
@@ -339,8 +585,6 @@ class SuggestionBar(context: Context) : View(context) {
 
     private fun bestIndex() = if (!flat() && slots.getOrNull(1)?.best == true) leftCount + 1 else -1
 
-    private fun extraWidth(s: Slot, w: Float): Float { style(s.best, s.phrase); return (paint.measureText(shown(s)) + PAD * 1.6f).coerceIn(w / 3f, w * 0.8f) }
-
     /** Works out where each item is on the strip, and tells the physics how far it goes and where its notch is. */
     private fun layoutStrip() {
         val w = middleWidth()
@@ -352,7 +596,12 @@ class SuggestionBar(context: Context) : View(context) {
             ws = FloatArray(0)
             canScroll = false
             laidFor = -1f
+            laidHeight = -1f
             laidVersion = -1
+            laidVisibleCount = -1
+            removeCallbacks(flingStep)
+            flying = false
+            physics.reset()
             return
         }
 
@@ -364,44 +613,106 @@ class SuggestionBar(context: Context) : View(context) {
             xs = FloatArray(0)
             ws = FloatArray(0)
             physics.configure(0f, 0f, 0f, maxOf(w / 3f, 1f), FloatArray(0), -1)
+            physics.reset()
             canScroll = false
             laidFor = w
+            laidHeight = height.toFloat()
             laidVersion = version
+            laidVisibleCount = -1
             return
         }
 
-        if (laidFor == w && laidVersion == version) return
+        if (laidFor == w && laidHeight == height.toFloat() && laidVersion == version) return
 
         laidFor = w
+        laidHeight = height.toFloat()
         laidVersion = version
         val n = items.size
         xs = FloatArray(n)
         ws = FloatArray(n)
         val lo: Float; val hi: Float
+        val visibleCount: Int
+        val unit: Float
         if (flat()) {
             val emojiRow = n > 0 && items.all { it.slot?.emoji == true }
-            val cell = if (emojiRow) w / 5f else w / 3f
-            var x = 0f
-            for (i in 0 until n) {
-                val s = items[i].slot
-                ws[i] = if (s == null || emojiRow) cell else { style(s.best, s.phrase); (paint.measureText(shown(s)) + PAD * 1.6f).coerceIn(cell, w * 0.9f) }
-                xs[i] = x; x += ws[i]
+            if (emojiRow) {
+                // Emoji glyphs are compact and remain in equal cells; text candidates use measured, content-aware widths.
+                visibleCount = maxOf(5, targetVisibleCount(w))
+                val cell = w / visibleCount
+                unit = cell
+                var x = 0f
+                for (i in 0 until n) {
+                    xs[i] = x
+                    ws[i] = cell
+                    x += cell
+                }
+                lo = 0f
+                hi = maxOf(0f, x - w)
+            } else {
+                visibleCount = rankedVisibleCount(w, n)
+                val required = FloatArray(n) { candidateWidth(items[it], w) }
+                val visibleWidth = (0 until visibleCount).sumOf { required[it].toDouble() }.toFloat()
+                val extra = ((w - visibleWidth).coerceAtLeast(0f)) / visibleCount
+                var x = 0f
+                for (i in 0 until n) {
+                    val cell = required[i] + if (i < visibleCount) extra else 0f
+                    xs[i] = x
+                    ws[i] = cell
+                    x += cell
+                }
+                lo = 0f
+                hi = maxOf(0f, x - w)
+                unit = if (visibleCount == 1) required[0] else w / visibleCount
             }
-            lo = 0f; hi = maxOf(0f, x - w)
         } else {
-            val e = edges(w)
-            val l = leftCount
-            for (k in 0..2) { xs[l + k] = e[k]; ws[l + k] = e[k + 1] - e[k] }
+            val pivot = leftCount + 1
+            visibleCount = centredVisibleCount(w, n, pivot)
+            val half = visibleCount / 2
+            val first = pivot - half
+            val last = pivot + half
+            val required = FloatArray(n) { candidateWidth(items[it], w) }
+            val visibleWidth = (first..last).sumOf { required[it].toDouble() }.toFloat()
+            val extra = ((w - visibleWidth).coerceAtLeast(0f)) / visibleCount
+
+            // The selected window fills the viewport with the best suggestion at its centre. Longer words receive wider cells;
+            // any remaining space is shared evenly so short suggestions do not bunch together.
             var x = 0f
-            for (i in l - 1 downTo 0) { ws[i] = extraWidth(items[i].slot!!, w); x -= ws[i]; xs[i] = x }
-            lo = x
-            var rx = w
-            for (i in l + 3 until n) { ws[i] = extraWidth(items[i].slot!!, w); xs[i] = rx; rx += ws[i] }
-            hi = rx - w
+            for (i in first..last) {
+                val cell = required[i] + extra
+                xs[i] = x
+                ws[i] = cell
+                x += cell
+            }
+
+            var left = 0f
+            for (i in first - 1 downTo 0) {
+                val cell = required[i]
+                left -= cell
+                xs[i] = left
+                ws[i] = cell
+            }
+            lo = left
+
+            var right = w
+            for (i in last + 1 until n) {
+                val cell = required[i]
+                xs[i] = right
+                ws[i] = cell
+                right += cell
+            }
+            hi = right - w
+            unit = if (visibleCount == 1) required[pivot] else w / visibleCount
         }
         // Each word is "in the middle" at the position that puts its middle in the middle of the bar; the bold one has the notch.
         val stops = FloatArray(n) { xs[it] + ws[it] / 2f - w / 2f }
-        physics.configure(lo, hi, 0f, w / 3f, stops, bestIndex())
+        physics.configure(lo, hi, 0f, unit, stops, bestIndex())
+        // Crossing a 3/5/7 threshold changes the strip's coordinate system. Re-centre rather than preserving a now-misleading offset.
+        if (laidVisibleCount >= 0 && laidVisibleCount != visibleCount) {
+            removeCallbacks(flingStep)
+            flying = false
+            physics.reset()
+        }
+        laidVisibleCount = visibleCount
         canScroll = hi - lo > 0.5f
     }
 
@@ -438,6 +749,22 @@ class SuggestionBar(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val c = colors ?: return
+        val transition = compassTransition.coerceIn(0f, 1f)
+        if (transition <= 0.001f) {
+            drawStandardBar(canvas, c)
+        } else {
+            if (transition < 0.999f) {
+                val alpha = ((1f - transition) * 255f).roundToInt().coerceIn(0, 255)
+                val save = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), alpha)
+                drawStandardBar(canvas, c)
+                canvas.restoreToCount(save)
+            }
+            drawCursorCompass(canvas, c, transition)
+        }
+    }
+
+    /** Draws the existing suggestion bar unchanged. During the compass transition it cross-fades underneath the HUD. */
+    private fun drawStandardBar(canvas: Canvas, c: KeyboardColors) {
         canvas.drawColor(c.bar)
         val h = height.toFloat()
         if (collapsed) {
@@ -485,6 +812,139 @@ class SuggestionBar(context: Context) : View(context) {
         drawStrip(canvas, c, x0, w)
     }
 
+    /** A scrolling game-style heading tape, with a fixed centre marker and relative X/Y readouts. */
+    private fun drawCursorCompass(canvas: Canvas, c: KeyboardColors, transition: Float) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val alpha = (transition * 255f).roundToInt().coerceIn(0, 255)
+        val layer = canvas.saveLayerAlpha(0f, 0f, w, h, alpha)
+        val lift = (1f - transition) * dp(4f)
+        val scale = 0.985f + transition * 0.015f
+        canvas.save()
+        canvas.translate(0f, lift)
+        canvas.scale(1f, scale, w / 2f, h / 2f)
+
+        // Dark, translucent instrument surface with a restrained accent tint.
+        if (compassGradient == null || compassGradientWidth != width || compassGradientHeight != height || compassGradientAccent != c.accent) {
+            val start = ColorMath.mix(0xFF07121E.toInt(), c.accent, 0.075f)
+            val end = ColorMath.mix(0xFF162638.toInt(), c.accent, 0.035f)
+            compassGradient = LinearGradient(0f, 0f, w, 0f, start, end, Shader.TileMode.CLAMP)
+            compassGradientWidth = width
+            compassGradientHeight = height
+            compassGradientAccent = c.accent
+        }
+        compassBackground.shader = compassGradient
+        canvas.drawRect(0f, 0f, w, h, compassBackground)
+        compassBackground.shader = null
+
+        val cx = w * 0.5f
+        val heading = normalizeBearing(compassNeedleAngle)
+        val pixelsPerDegree = w / COMPASS_TAPE_DEGREES
+        val halfRange = w / (2f * pixelsPerDegree)
+        val tickBase = h * 0.61f
+        val labelBaseline = h * 0.78f
+        val coordinateBaseline = h * 0.955f
+
+        // A low central glow follows the movement pulse without obscuring the moving scale.
+        val glowAlpha = (0x0C + compassPulse * 0x20).roundToInt().coerceIn(0, 0x30)
+        compassPanel.style = Paint.Style.FILL
+        compassPanel.color = ColorMath.withAlpha(c.accent, glowAlpha)
+        canvas.drawRoundRect(cx - dp(48f), dp(1.5f), cx + dp(48f), h - dp(1.5f), dp(6f), dp(6f), compassPanel)
+
+        // Thin upper/lower rails make the bar read as a single HUD instrument.
+        compassPanel.color = 0x26FFFFFF
+        canvas.drawRect(0f, 0f, w, dp(0.7f), compassPanel)
+        compassPanel.color = 0x40000000
+        canvas.drawRect(0f, h - dp(0.8f), w, h, compassPanel)
+
+        // The bearing tape moves beneath a stationary centre marker, like a modern FPS compass.
+        compassGuide.strokeWidth = dp(0.7f)
+        compassGuide.strokeCap = Paint.Cap.SQUARE
+        compassGuide.color = 0x426E879F
+        canvas.drawLine(dp(5f), tickBase, w - dp(5f), tickBase, compassGuide)
+
+        val cardinalLabels = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        for (tickBearing in 0 until 360 step COMPASS_TAPE_TICK_DEGREES) {
+            val delta = shortestBearingDelta(tickBearing.toFloat(), heading)
+            if (abs(delta) > halfRange + 0.01f) continue
+
+            val x = cx + delta * pixelsPerDegree
+            val isCardinal = tickBearing % 45 == 0
+            val isMajor = tickBearing % 15 == 0
+            val fade = (1f - (abs(delta) / (halfRange + 1f)) * 0.52f).coerceIn(0.30f, 1f)
+            val alphaScale = (fade * 255f).roundToInt()
+            val tickTop = when {
+                isCardinal -> dp(9f)
+                isMajor -> dp(12f)
+                else -> dp(19f)
+            }
+
+            compassGuide.color = ColorMath.withAlpha(
+                if (isCardinal) 0xFFE0EAF4.toInt() else if (isMajor) 0xFFB7C7D8.toInt() else 0xFF7B91A6.toInt(),
+                (alphaScale * if (isCardinal) 0.92f else if (isMajor) 0.72f else 0.42f).roundToInt()
+            )
+            compassGuide.strokeWidth = when {
+                isCardinal -> dp(1.35f)
+                isMajor -> dp(1.05f)
+                else -> dp(0.7f)
+            }
+            canvas.drawLine(x, tickTop, x, tickBase, compassGuide)
+
+            if (isMajor) {
+                compassText.textAlign = Paint.Align.CENTER
+                compassText.typeface = Typeface.create("sans-serif", if (isCardinal) Typeface.BOLD else Typeface.NORMAL)
+                compassText.textSize = dp(if (isCardinal) 8.2f else 7.1f)
+                compassText.color = ColorMath.withAlpha(
+                    if (isCardinal) 0xFFEAF2FA.toInt() else 0xFFAFC0D1.toInt(),
+                    (alphaScale * if (isCardinal) 0.96f else 0.78f).roundToInt()
+                )
+                val label = if (isCardinal) cardinalLabels[(tickBearing / 45) % cardinalLabels.size]
+                    else tickBearing.toString().padStart(3, '0')
+                canvas.drawText(label, x, labelBaseline, compassText)
+            }
+        }
+
+        // A subtle luminous guide drops from the fixed diamond to the tape's baseline.
+        compassGuide.color = ColorMath.withAlpha(c.accent, (0x88 + compassPulse * 0x55).roundToInt().coerceIn(0, 0xDD))
+        compassGuide.strokeWidth = dp(1f + compassPulse * 0.45f)
+        canvas.drawLine(cx, dp(7f), cx, tickBase + dp(1.5f), compassGuide)
+
+        // Fixed diamond marker, visually separated from the moving degree scale.
+        val markerY = dp(5f)
+        canvas.save()
+        canvas.rotate(45f, cx, markerY)
+        compassPanel.color = ColorMath.withAlpha(c.accent, (0xD8 + compassPulse * 0x27).roundToInt().coerceIn(0, 255))
+        canvas.drawRoundRect(cx - dp(3.1f), markerY - dp(3.1f), cx + dp(3.1f), markerY + dp(3.1f), dp(0.8f), dp(0.8f), compassPanel)
+        canvas.restore()
+
+        // The current bearing sits directly under the marker; coordinates remain visible at both ends.
+        val bearingText = normalizeBearing(heading).roundToInt().mod(360).toString().padStart(3, '0') + "°"
+        compassText.typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
+        compassText.textSize = dp(9.2f)
+        compassText.textAlign = Paint.Align.CENTER
+        compassText.color = 0xFFF3F7FC.toInt()
+        canvas.drawText(bearingText, cx, coordinateBaseline, compassText)
+
+        compassText.typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
+        compassText.textSize = dp(8.0f)
+        compassText.textAlign = Paint.Align.LEFT
+        compassText.color = 0xFFB8C8D8.toInt()
+        canvas.drawText("X ${compassValue(compassDisplayedX.roundToInt())}", dp(10f), coordinateBaseline, compassText)
+        compassText.textAlign = Paint.Align.RIGHT
+        canvas.drawText("Y ${compassValue(compassDisplayedY.roundToInt())}", w - dp(10f), coordinateBaseline, compassText)
+        compassText.textAlign = Paint.Align.CENTER
+
+        canvas.restore()
+        canvas.restoreToCount(layer)
+    }
+
+    private fun normalizeBearing(degrees: Float): Float = ((degrees % 360f) + 360f) % 360f
+
+    private fun shortestBearingDelta(bearing: Float, heading: Float): Float =
+        ((bearing - heading + 540f) % 360f) - 180f
+
     private fun tint(c: KeyboardColors, s: Slot, alpha: Float): Int {
         // The word space will insert is in the accent colour, unless that colour would not read on this bar.
         val readable = ColorMath.luminance(c.accent).let { abs(it - ColorMath.luminance(c.bar)) > 0.12 }
@@ -523,12 +983,12 @@ class SuggestionBar(context: Context) : View(context) {
             val cx = left + ws[i] / 2f
             val room = ws[i] - PAD
             if (s != null && pressedIndex == i) highlight(canvas, c, left, right)
-            if (g != null) { val a = ghostAlpha(item.primary) * soft; if (a > 0.01f) drawText(canvas, shown(g), cx, h / 2f, room, tint(c, g, a), g.best, g.phrase) }
+            if (g != null) { val a = ghostAlpha(item.primary) * soft; if (a > 0.01f) drawText(canvas, shown(g), cx, h / 2f, room, tint(c, g, a), g.best, g.phrase, preserveWholeText = true) }
             if (s != null) {
                 val a = (if (item.primary >= 0) curAlpha(item.primary) else 1f) * soft
                 if (a > 0.01f) {
                     if (s.emoji && flat()) drawEmoji(canvas, s.text, cx, h / 2f, ColorMath.withAlpha(c.text, (a * 255f).toInt()))
-                    else drawText(canvas, shown(s), cx, h / 2f, room, tint(c, s, a), s.best, s.phrase)
+                    else drawText(canvas, shown(s), cx, h / 2f, room, tint(c, s, a), s.best, s.phrase, preserveWholeText = true)
                 }
             }
         }
@@ -607,36 +1067,35 @@ class SuggestionBar(context: Context) : View(context) {
         paint.textSkewX = if (italic) -0.18f else 0f
     }
 
-    /**
-     * Left edges of the three cells, plus the right end, over a width of [w]. Equal thirds while every text fits in one; otherwise the
-     * room is shared in proportion to the texts, so that a long word is not cut.
-     */
-    private fun edges(w: Float): FloatArray {
-        val want = FloatArray(3) { i ->
-            slots.getOrNull(i)?.let { style(it.best, it.phrase); paint.measureText(shown(it)) + PAD } ?: 0f
-        }
-        val e = FloatArray(4)
-        if (want.all { it <= w / 3f }) { for (i in 1..3) e[i] = w / 3f * i; return e }
-        val share = FloatArray(3) { if (slots.getOrNull(it) == null) 0f else maxOf(want[it], w / 6f) }
-        val k = w / share.sum()
-        for (i in 0 until 3) e[i + 1] = e[i] + share[i] * k
-        return e
-    }
-
     private fun highlight(canvas: Canvas, c: KeyboardColors, left: Float, right: Float) {
         fill.color = ColorMath.withAlpha(c.text, 0x22)
         canvas.drawRect(left, 0f, right, height.toFloat(), fill)
     }
 
-    private fun drawText(canvas: Canvas, text: String, cx: Float, cy: Float, maxW: Float, color: Int, bold: Boolean, italic: Boolean) {
+    private fun drawText(
+        canvas: Canvas,
+        text: String,
+        cx: Float,
+        cy: Float,
+        maxW: Float,
+        color: Int,
+        bold: Boolean,
+        italic: Boolean,
+        preserveWholeText: Boolean = false,
+    ) {
         paint.color = color
         style(bold, italic)
-        // A text that is too wide is made smaller; only below a size that still reads is it cut.
         val full = paint.measureText(text)
-        if (full > maxW) paint.textSize = maxOf(paint.textSize * maxW / full, height * 0.38f * MIN_SCALE)
-        val shown = TextUtils.ellipsize(text, TextPaint(paint), maxW, TextUtils.TruncateAt.END).toString()
+        if (full > maxW && maxW > 0f) {
+            // Candidate geometry normally reserves the full natural width. This is a last-resort fit for a single
+            // exceptionally long candidate that is wider than the entire suggestion viewport.
+            paint.textSize = if (preserveWholeText) paint.textSize * maxW / full
+                else maxOf(paint.textSize * maxW / full, height * 0.38f * MIN_SCALE)
+        }
+        val visibleText = if (preserveWholeText) text
+            else TextUtils.ellipsize(text, TextPaint(paint), maxW, TextUtils.TruncateAt.END).toString()
         val m = paint.fontMetrics
-        canvas.drawText(shown, cx, cy - (m.ascent + m.descent) / 2f, paint)
+        canvas.drawText(visibleText, cx, cy - (m.ascent + m.descent) / 2f, paint)
         paint.textSkewX = 0f
     }
 
@@ -680,6 +1139,17 @@ class SuggestionBar(context: Context) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // The compass replaces the entire bar. Consume touches rather than allowing invisible suggestions or buttons to activate.
+        if (cursorCompassEnabled && cursorCompassActive) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) ignoreTouchesUntilUp = true
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) ignoreTouchesUntilUp = false
+            return true
+        }
+        // If the compass appeared during a bar gesture, ignore the remainder of that touch sequence after it disappears.
+        if (ignoreTouchesUntilUp) {
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) ignoreTouchesUntilUp = false
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // A finger on a strip that is still moving stops it where it is.
@@ -744,8 +1214,17 @@ class SuggestionBar(context: Context) : View(context) {
 
     private companion object {
         const val NONE = -9; const val LEFT = -1; const val QUICK = -2; const val MIC = -3
+        const val MIN_SUGGESTION_CELL_DP = 72f
+        const val FIVE_SUGGESTIONS_MIN_DP = 360f
+        const val SEVEN_SUGGESTIONS_MIN_DP = 504f
         const val MIN_SCALE = 0.55f; const val FADE_MS = 140L
         const val INTRO_MS = 320L; const val INTRO_DELAY_MS = 140L
         const val LEVELS = 30; const val HEARD = 0.14f
+        const val COMPASS_TRANSITION_MS = 230L
+        const val COMPASS_NEEDLE_MS = 180L
+        const val COMPASS_COORDINATES_MS = 170L
+        const val COMPASS_PULSE_MS = 360L
+        const val COMPASS_TAPE_DEGREES = 120f
+        const val COMPASS_TAPE_TICK_DEGREES = 5
     }
 }

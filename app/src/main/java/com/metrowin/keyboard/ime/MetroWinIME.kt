@@ -86,15 +86,15 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** The most suggestions the bar holds: three in view and, with the setting on, up to seven more in pages the finger slides in. */
-private const val MAX_SLOTS = 12     // the strip of suggestions: four sets of three
+/** The suggestion strip retains up to twelve candidates; SuggestionBar shows three, five or seven according to available width. */
+private const val MAX_SLOTS = 12     // three primary candidates and up to nine additional ones
 
 // Keep correction and personal learning out of the legacy MetroWin Launcher app-list search field.
 private const val METROWIN_LAUNCHER_PACKAGE = "com.metrowin.launcher"
 
-private const val TURNSTILE_FIRST_MS = 260L
 private const val TURNSTILE_PAGE_MS = 190L
 private const val TURNSTILE_ANGLE = -62f
+private const val ACTION_ROW_IME_TRANSITION_GUARD_MS = 300L
 
 /**
  * The Zwielicht keyboard. This class owns the text logic: what is being typed (the composing word), when a word ends, what is
@@ -139,6 +139,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var editPanel: com.metrowin.keyboard.ui.EditPanel? = null
     private var actionRow: com.metrowin.keyboard.ui.ActionRow? = null
     private var hasSelection = false
+    // Avoid animating the toolbar while Android is showing or hiding the IME window itself.
+    private var actionRowAnimationReadyAt = 0L
     private var pkg: String? = null
     private val edit = EditActions({ currentInputConnection }, ::sendCombo)
     private var stickyCtrl = false
@@ -148,6 +150,12 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var lastEdit = 0L
     private var navInset = 0
     private var colors: KeyboardColors? = null
+
+    // Turnstile transition lifecycle. A generation invalidates callbacks from older presentations.
+    private var turnstileGeneration = 0
+    private var pendingTurnstileStart: Runnable? = null
+    private var pendingTurnstileView: View? = null
+    private var turnstileAnimatorView: View? = null
 
     // state
     private var engine: LanguageEngine? = null
@@ -227,6 +235,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     override fun onDestroy() {
+        cancelTurnstile()
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefsListener)
         AdaptiveColor.remove(adaptiveListener)
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(clipListener)
@@ -251,7 +260,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val actionRow = com.metrowin.keyboard.ui.ActionRow(ctx).also { it.visibility = View.GONE; it.onAction = { id -> if (id == "edit") onTool(Tool.EDIT) else editListener.onAction(id) } }
-        root.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 38).toInt()))
+        root.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 48).toInt()))
         root.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 100).toInt()))
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Android 15 draws the keyboard window edge to edge, behind the navigation bar (or behind an app-drawn navigation bar).
@@ -277,12 +286,16 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        actionRowAnimationReadyAt = SystemClock.uptimeMillis() + ACTION_ROW_IME_TRANSITION_GUARD_MS
+        if (!restarting) hasSelection = false
         composing.clear(); latest = null; lastCorrection = null; autoSpace = false; lastSwipe = null
         classify(attribute)
+        updateActionRow()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        actionRowAnimationReadyAt = SystemClock.uptimeMillis() + ACTION_ROW_IME_TRANSITION_GUARD_MS
         classify(info)
         // Speed and counts are of what is typed in this field: another field starts them again (the same one coming back does not).
         if (!restarting) { meter.reset(); main.removeCallbacks(statsRefresh) }
@@ -299,11 +312,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         captureClip(copied = false)
         // The Japanese dictionary is read in the background as soon as it can be needed.
         if (currentLayout().romaji && prefs.japaneseConvert) app.ja.start()
-        // The keyboard comes up in a text field (not a restart of the same one): it swings in, and the words fade in after it.
-        if (!restarting && prefs.turnstile) { turnstile(TURNSTILE_FIRST_MS); bar?.playIntro() }
+        // Keep the suggestion-bar intro, but let the keyboard itself appear immediately.
+        if (!restarting && prefs.turnstile) bar?.playIntro()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        actionRowAnimationReadyAt = Long.MAX_VALUE
+        actionRow?.setShown(false, animate = false)
+        cancelTurnstile()
         super.onFinishInputView(finishingInput)
         AdaptiveColor.keyboardShown = false
         finishComposingQuietly()
@@ -326,7 +342,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        hasSelection = newSelStart != newSelEnd
+        hasSelection = newSelStart >= 0 && newSelEnd >= 0 && newSelStart != newSelEnd
         updateActionRow()
         // Updates that were sent before our own last edit arrive late: they must not end the word being typed.
         val ours = SystemClock.uptimeMillis() - lastEdit < 250
@@ -342,8 +358,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     /** The row of editing buttons: always, never, or only while some text is selected. */
     private fun updateActionRow() {
-        val show = panel == Panel.NONE && when (prefs.actionRow) { "on" -> true; "auto" -> hasSelection; else -> false } && field != Field.NONE && field != Field.NUMBER && field != Field.PHONE
-        actionRow?.visibility = if (show) View.VISIBLE else View.GONE
+        val show = panel == Panel.NONE && when (prefs.actionRow) { "on" -> true; "auto" -> hasSelection; else -> false } &&
+            field != Field.NONE && field != Field.PASSWORD && field != Field.NUMBER && field != Field.PHONE
+        actionRow?.setShown(show, animate = SystemClock.uptimeMillis() >= actionRowAnimationReadyAt)
     }
 
     private val contextRefresh = Runnable { refreshContext(); updateSuggestions() }
@@ -480,6 +497,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         kb.setWantLive(prefs.calibLive && prefs.calibOn)
         applyTouchModel(kb, land); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
         kb.setStick(prefs.stick, prefs.stickSide == "right", if (prefs.stickSync) 0 else prefs.stickColor)
+        kb.setCursorCompassEnabled(prefs.cursorCompass)
+        bar?.setCursorCompassEnabled(prefs.cursorCompass)
         kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT && !currentLayout().romaji, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
         bar?.setFade(prefs.suggestFade); bar?.setQuickTool(Tool.quickFrom(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.quickFrom(prefs.quickTool) == Tool.CLIPBOARD)
         bar?.setMicButton(prefs.micButton); bar?.setVoiceLabel(voiceLabelText())
@@ -704,9 +723,13 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     // --- the pointing stick -----------------------------------------------------------------------------------------
 
-    override fun onStickEngaged(on: Boolean) { if (on) finishWord(false) }
+    override fun onStickEngaged(on: Boolean) {
+        if (on) finishWord(false)
+        bar?.setCursorCompassActive(on)
+    }
 
     override fun onStickMove(dx: Int, dy: Int, select: Boolean) {
+        bar?.moveCursorCompass(dx, dy)
         fun key(code: Int) { if (select) sendCombo(code, KeyEvent.META_SHIFT_ON) else sendDownUpKeyEvents(code) }
         if (dx != 0) repeat(kotlin.math.abs(dx)) { key(if (dx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT) }
         if (dy != 0) {
@@ -1248,7 +1271,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         return tail.map { it.touch }
     }
 
-    /** The suggestions after the first three, for the pages the finger slides in: ten words at most in all. */
+    /** The suggestions after the first three, for the candidates the finger slides in: nine additional words at most. */
     private fun extras(rest: List<String>, phrase: Boolean = false): List<Slot> =
         if (!prefs.moreSuggestions) emptyList() else rest.take(MAX_SLOTS - 3).map { Slot(it, phrase = phrase) }
 
@@ -1602,22 +1625,167 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     /**
-     * The keys swing in like a Windows Phone turnstile: turned away around their left edge, then facing you, while they fade in. Short, so it never
-     * stands between a finger and a key; and not at all where the system has animations switched off. Only if the setting is on (off by default).
+     * Cancels both a scheduled entrance and a running turnstile. Always restore the keyboard's
+     * visual state: an input view must never remain transparent because its animation was interrupted.
+     */
+    private fun cancelTurnstile() {
+        turnstileGeneration++
+
+        val pendingView = pendingTurnstileView
+        val pending = pendingTurnstileStart
+        if (pending != null) pendingView?.removeCallbacks(pending)
+        pendingTurnstileStart = null
+        pendingTurnstileView = null
+
+        val animatedView = turnstileAnimatorView
+        if (animatedView != null) {
+            animatedView.animate().apply {
+                setListener(null)
+                cancel()
+            }
+            animatedView.rotationY = 0f
+            animatedView.alpha = 1f
+        }
+        turnstileAnimatorView = null
+
+        keyboard?.let {
+            it.animate().apply {
+                setListener(null)
+                cancel()
+            }
+            it.rotationY = 0f
+            it.alpha = 1f
+        }
+    }
+
+    /**
+     * The keys swing in like a Windows Phone turnstile during page and panel transitions.
+     * Wait for the keyboard to be laid out before animating so an interrupted or newly attached
+     * view is never made transparent while it is not ready to draw.
      */
     private fun turnstile(ms: Long) {
-        if (!prefs.turnstile) return
         val kb = keyboard ?: return
-        if (android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return
-        val density = resources.displayMetrics.density
-        kb.animate().cancel()
-        kb.cameraDistance = density * 9000f
-        kb.pivotX = 0f
-        kb.pivotY = (if (kb.height > 0) kb.height else (density * 220f).toInt()) / 2f
-        kb.rotationY = TURNSTILE_ANGLE
-        kb.alpha = 0f
-        kb.animate().rotationY(0f).alpha(1f).setDuration(ms).setInterpolator(android.view.animation.DecelerateInterpolator())
-            .withEndAction { kb.rotationY = 0f; kb.alpha = 1f }.start()
+
+        cancelTurnstile()
+        if (!prefs.turnstile) return
+
+        val durationScale = runCatching {
+            android.provider.Settings.Global.getFloat(
+                contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+        }.getOrDefault(1f)
+
+        if (durationScale == 0f) return
+
+        val generation = turnstileGeneration
+        var layoutAttempts = 0
+
+        lateinit var waitForLayout: Runnable
+
+        fun isCurrent(): Boolean =
+            generation == turnstileGeneration && keyboard === kb && prefs.turnstile
+
+        fun isReady(): Boolean =
+            kb.isAttachedToWindow && kb.isLaidOut && kb.isShown && kb.width > 0 && kb.height > 0
+
+        fun startAnimation() {
+            if (!isCurrent()) return
+            if (!isReady()) {
+                waitForLayout.run()
+                return
+            }
+
+            val density = resources.displayMetrics.density
+            kb.cameraDistance = density * 9000f
+            kb.pivotX = 0f
+            kb.pivotY = kb.height / 2f
+            kb.rotationY = TURNSTILE_ANGLE
+            kb.alpha = 0f
+            turnstileAnimatorView = kb
+
+            val animator = kb.animate()
+                .rotationY(0f)
+                .alpha(1f)
+                .setDuration(ms)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+
+            animator.setListener(object : android.animation.AnimatorListenerAdapter() {
+                private fun restoreIfCurrent() {
+                    if (generation != turnstileGeneration || keyboard !== kb) return
+                    kb.rotationY = 0f
+                    kb.alpha = 1f
+                    if (turnstileAnimatorView === kb) turnstileAnimatorView = null
+                }
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    restoreIfCurrent()
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    restoreIfCurrent()
+                }
+            })
+            animator.start()
+        }
+
+        fun scheduleRetry() {
+            if (!isCurrent()) return
+            if (layoutAttempts >= 8) {
+                // If the window never becomes animation-ready, prefer a visible keyboard to a
+                // delayed or permanently blank one.
+                kb.rotationY = 0f
+                kb.alpha = 1f
+                pendingTurnstileStart = null
+                pendingTurnstileView = null
+                return
+            }
+            layoutAttempts++
+            val retry = Runnable {
+                pendingTurnstileStart = null
+                pendingTurnstileView = null
+                waitForLayout.run()
+            }
+            pendingTurnstileStart = retry
+            pendingTurnstileView = kb
+            kb.postOnAnimation(retry)
+        }
+
+        fun scheduleAnimationStart() {
+            val start = Runnable {
+                pendingTurnstileStart = null
+                pendingTurnstileView = null
+                if (!isCurrent()) return@Runnable
+                if (!isReady()) {
+                    waitForLayout.run()
+                } else {
+                    startAnimation()
+                }
+            }
+            pendingTurnstileStart = start
+            pendingTurnstileView = kb
+            kb.postOnAnimation(start)
+        }
+
+        waitForLayout = Runnable {
+            if (!isCurrent()) return@Runnable
+            if (!isReady()) {
+                scheduleRetry()
+                return@Runnable
+            }
+
+            scheduleAnimationStart()
+        }
+
+        val initial = Runnable {
+            pendingTurnstileStart = null
+            pendingTurnstileView = null
+            waitForLayout.run()
+        }
+        pendingTurnstileStart = initial
+        pendingTurnstileView = kb
+        kb.post(initial)
     }
 
     // --- editing ----------------------------------------------------------------------------------------------------
