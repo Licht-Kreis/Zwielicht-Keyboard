@@ -32,11 +32,65 @@ object EmojiData {
         "(ᵔᴥᵔ)", "(◕‿◕✿)", "٩(◕‿◕)۶", "┏(＾0＾)┛", "(ʘ‿ʘ)", "(ಥ﹏ಥ)", "(T▽T)", "(；一_一)", "(￣▽￣)ゞ", "m(_ _)m",
     )
 
-    private var cache: Map<EmojiCategory, List<String>>? = null
+    @Volatile private var cache: Map<EmojiCategory, List<String>>? = null
+    private var building = false
+    private val waiting = ArrayList<() -> Unit>()
 
-    /** The categories that can be drawn on this phone; [recent] fills the first one. */
-    @Synchronized fun categories(context: Context, recent: List<String>, favorites: List<String> = emptyList(), custom: List<String> = emptyList()): Map<EmojiCategory, List<String>> {
-        val built = cache ?: build(context).also { cache = it }
+    /**
+     * Starts building the device-supported emoji list in the background, once. The callback is
+     * invoked when the cache is ready; callers must marshal UI work back to the main thread.
+     */
+    fun preload(context: Context, onReady: (() -> Unit)? = null) {
+        val app = context.applicationContext
+        val (alreadyReady, startBuild) = synchronized(this) {
+            if (cache != null) {
+                true to false
+            } else {
+                onReady?.let { waiting += it }
+                if (building) false to false else {
+                    building = true
+                    false to true
+                }
+            }
+        }
+
+        if (alreadyReady) {
+            onReady?.invoke()
+            return
+        }
+        if (!startBuild) return
+
+        Thread({
+            val built = runCatching { build(app) }
+                .getOrElse { mapOf(EmojiCategory.CLASSIC to classic, EmojiCategory.KAOMOJI to kaomoji) }
+            val callbacks = synchronized(this) {
+                cache = built
+                building = false
+                waiting.toList().also { waiting.clear() }
+            }
+            callbacks.forEach { callback -> runCatching { callback() } }
+        }, "zwielicht-emoji-index").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY
+            start()
+        }
+    }
+
+    /**
+     * The categories that can be drawn on this phone; [recent] fills the first one. While the
+     * device-supported list is being built, text emoticons are returned immediately.
+     */
+    fun categories(
+        context: Context,
+        recent: List<String>,
+        favorites: List<String> = emptyList(),
+        custom: List<String> = emptyList(),
+        onReady: (() -> Unit)? = null,
+    ): Map<EmojiCategory, List<String>> {
+        val built = cache ?: run {
+            preload(context, onReady)
+            mapOf(EmojiCategory.CLASSIC to classic, EmojiCategory.KAOMOJI to kaomoji)
+        }
         return LinkedHashMap<EmojiCategory, List<String>>().apply {
             put(EmojiCategory.FAVORITES, favorites)
             put(EmojiCategory.RECENT, recent)

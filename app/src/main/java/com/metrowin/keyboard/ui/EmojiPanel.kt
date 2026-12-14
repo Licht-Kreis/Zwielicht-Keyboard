@@ -84,6 +84,8 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     private var recent: List<String> = emptyList()
     private var current = EmojiCategory.SMILEYS
     private var data: Map<EmojiCategory, List<String>> = emptyMap()
+    // Ignore callbacks from superseded opens while the emoji index is still being built.
+    private var openGeneration = 0
     private val grid = RecyclerView(context)
     private val layoutManager = GridLayoutManager(context, ROW)
     private val adapter = Cells()
@@ -133,8 +135,20 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
 
     /** Called each time the panel is shown, so recent emoji and the tab list are current. */
     fun open(recentEmoji: List<String>, favorites: List<String> = emptyList(), custom: List<String> = emptyList()) {
-        recent = recentEmoji
-        data = EmojiData.categories(context, recent, favorites, custom).filter { it.value.isNotEmpty() }
+        val generation = ++openGeneration
+        val recentSnapshot = recentEmoji.toList()
+        val favoriteSnapshot = favorites.toList()
+        val customSnapshot = custom.toList()
+        recent = recentSnapshot
+        data = EmojiData.categories(context, recentSnapshot, favoriteSnapshot, customSnapshot) {
+            // Building the glyph-supported list can take time on older devices. Show the text
+            // emoticons immediately, then replace them with the complete categories when ready.
+            post {
+                if (isShown && generation == openGeneration) {
+                    open(recentSnapshot, favoriteSnapshot, customSnapshot)
+                }
+            }
+        }.filter { it.value.isNotEmpty() }
         if (current !in data || (recent.isNotEmpty() && current == EmojiCategory.SMILEYS)) current = data.keys.first()
         buildItems()
         rebuildTabs()
