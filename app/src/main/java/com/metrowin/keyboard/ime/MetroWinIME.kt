@@ -463,6 +463,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private fun options() = SuggestOptions(
         autocorrect = autocorrectOn(), nextWord = prefs.nextWord, phrases = prefs.phrases,
         blockOffensive = prefs.blockOffensive, usePersonal = learningOn || prefs.learn, smart = prefs.smartCorrect,
+        germanCapitalization = field == Field.TEXT,
     )
 
     private fun backgroundBitmap(): Bitmap? {
@@ -1228,7 +1229,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                     main.post { if (seq == suggestSeq) { latest = r; showWordSlots(r) } }
                 } else {
                     val re = around?.let { poly.forTyped(it.first, null, null, null, opts, null, ctx) }
-                    val alt = re?.candidates?.filter { !it.equals(around.first, true) }?.take(3).orEmpty()
+                    val alt = re?.candidates?.filter { !it.equals(around.first, true) || it == re?.capitalization }?.take(3).orEmpty()
                     if (re != null && alt.isNotEmpty()) {
                         main.post { if (seq == suggestSeq) { latest = null; showReplacements(around.first, alt, re.autocorrect) } }
                     } else {
@@ -1280,7 +1281,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (!prefs.moreSuggestions) emptyList() else rest.take(MAX_SLOTS - 3).map { Slot(it, phrase = phrase) }
 
     private fun showWordSlots(r: WordSuggestions) {
-        val others = r.candidates.filter { it != r.autocorrect && !it.equals(r.typed, true) }
+        val others = r.candidates.filter { it != r.autocorrect && (!it.equals(r.typed, true) || it == r.capitalization) }
         val slots: List<Slot?>
         val rest: List<String>
         if (r.autocorrect != null) {

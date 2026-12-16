@@ -1,0 +1,3 @@
+# Preserve byte-identical original dictionary and notice files on all platforms.
+sources/** -text
+licenses/** -text

@@ -120,6 +120,11 @@ jobs:
 
           ls -lh app/src/main/assets/ja/core.mwj
 
+      - name: Verify dictionary inputs
+        run: |
+          python3 -m unittest discover -s tools -p test_verify_release_dictionaries.py
+          python3 tools/verify_release_dictionaries.py --require-japanese
+
       # --------------------------------------------------
       # 5. PREPARE SIGNING KEYSTORE
       # --------------------------------------------------
@@ -211,23 +216,13 @@ jobs:
       - name: Run unit tests and build release APK
         run: ./gradlew testDebugUnitTest assembleRelease
 
-      - name: Verify bundled Japanese dictionary
+      - name: Verify bundled dictionaries
         shell: bash
         run: |
           set -euo pipefail
 
-          APK=$(find app/build/outputs/apk/release \
-            -maxdepth 1 -name 'Zwielicht-Keyboard-*.apk' \
-            -print -quit)
-
-          test -n "$APK"
-
-          if ! unzip -l "$APK" | grep -q 'assets/ja/core.mwj'; then
-            echo "::error::Japanese dictionary missing from release APK!"
-            exit 1
-          fi
-
-          echo "Japanese dictionary successfully included in APK."
+          APK="app/build/outputs/apk/release/Zwielicht-Keyboard-${RELEASE_TAG#v}.apk"
+          python3 tools/verify_release_dictionaries.py --require-japanese --apk "$APK"
 
       # --------------------------------------------------
       # 7. REMOVE SIGNING MATERIAL
@@ -266,10 +261,14 @@ jobs:
 
           cp -- "$APK_PATH" "out/${APK_NAME}"
 
-          # Generate SHA-256 checksum.
+          # Attach the original extended dictionary sources and their notices.
+          python3 tools/verify_release_dictionaries.py --require-japanese \
+            --source-archive out/Dictionary-Sources.zip
+
+          # Generate checksums for both published payloads.
           (
             cd out
-            sha256sum "$APK_NAME" > SHA256SUMS
+            sha256sum "$APK_NAME" Dictionary-Sources.zip > SHA256SUMS
           )
 
           echo "Release APK: $APK_NAME"
@@ -285,6 +284,7 @@ jobs:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             out/*.apk
+            out/Dictionary-Sources.zip
             out/SHA256SUMS
           fail_on_unmatched_files: true
           generate_release_notes: true

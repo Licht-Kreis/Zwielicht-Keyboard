@@ -4,9 +4,9 @@ import android.app.Application
 import android.content.Context
 import com.metrowin.keyboard.clipboard.ClipboardStore
 import com.metrowin.keyboard.engine.LanguageEngine
+import com.metrowin.keyboard.engine.EngineCache
 import com.metrowin.keyboard.layout.LayoutRegistry
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /** The things the input method, the settings and the services share. Created once with the process. */
 class KeyboardApp : Application() {
@@ -17,7 +17,9 @@ class KeyboardApp : Application() {
     val layouts by lazy { LayoutRegistry(this) }
     val clipboard by lazy { ClipboardStore(File(filesDir, "clipboard"), { prefs.clipboardMax }, expireHours = { prefs.clipExpireHours }, writer = { clipWriter.execute(it) }) }
     private val clipWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-writer").apply { isDaemon = true } }
-    private val engines = ConcurrentHashMap<String, LanguageEngine>()
+    private val engines = EngineCache { id ->
+        LanguageEngine.load(this, layouts.get(id) ?: layouts.fallback(), prefs.customBlocked)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -26,22 +28,20 @@ class KeyboardApp : Application() {
     }
 
     /** The engine of [id], loading its dictionary on first use. Call from a background thread: a big dictionary takes a moment. */
-    fun engine(id: String): LanguageEngine = engines.getOrPut(id) {
-        LanguageEngine.load(this, layouts.get(id) ?: layouts.fallback(), prefs.customBlocked)
-    }
+    fun engine(id: String): LanguageEngine = engines.get(id)
 
-    fun cachedEngine(id: String): LanguageEngine? = engines[id]
+    fun cachedEngine(id: String): LanguageEngine? = engines.cached(id)
 
     /** Forget loaded engines (after a dictionary import or a change of the blocked words); they are rebuilt on next use. */
-    fun reloadEngines() { engines.values.forEach { it.save() }; engines.clear() }
+    fun reloadEngines() { engines.reload { it.save() } }
 
-    fun saveAll() { engines.values.forEach { it.save() }; ja.flush(); stats.save() }
+    fun saveAll() { engines.snapshot().forEach { it.save() }; ja.flush(); stats.save() }
 
     /** Japanese conversion: the dictionaries, and what the user chose. */
     val ja by lazy { com.metrowin.keyboard.engine.JaEngine(this) }
 
     fun clearLearned() {
-        engines.values.forEach { it.user.clear() }
+        engines.snapshot().forEach { it.user.clear() }
         ja.clearHistory()
         File(filesDir, "user").listFiles()?.forEach { it.delete() }
     }

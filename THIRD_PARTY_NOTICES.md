@@ -49,3 +49,21 @@ Two more of the same family of dictionaries are **deliberately not used**: alt-c
 
 The conversion engine (`engine/Ja*.kt`) is this project's own and follows the method that Mozc and other dictionary-based input methods use; it contains no code of Mozc.
 
+
+## Extended English, Spanish and German dictionaries
+
+The extended vocabulary assets `app/src/main/assets/dictionaries/{en,es,de}.zlex`
+and German case/compound metadata `de.zgram` are derived from the Hunspell
+source snapshots supplied from [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries).
+English uses SCOWL-derived en_US and LGPL en_GB data; Spanish uses the
+es_ES and es_MX dictionaries; German uses de_DE_frami (igerman98/frami).
+The datasets have been expanded, validated, normalized and encoded for this
+keyboard; they are not unmodified Hunspell dictionaries. Spanish and German
+derived datasets use the GPLv3 option. The English data retain their
+original notices and applicable LGPL terms.
+
+The original sources, license notices, hashes, and regeneration instructions
+are available in [tools/dictionaries](tools/dictionaries/README.md).
+The original notices are included in the APK under
+`assets/dictionary_notices/`. Tagged releases include the
+`Dictionary-Sources.zip` attachment for these extended datasets.

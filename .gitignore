@@ -17,3 +17,10 @@ app/src/main/assets/ja/core.mwj
 build/ja/
 /app/release/mapping.txt
 /app/release/output-metadata.json
+
+# Android Studio exported debug APKs
+/app/debug/
+
+# Python bytecode and cache
+__pycache__/
+*.pyc

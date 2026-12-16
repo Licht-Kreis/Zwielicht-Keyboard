@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "assets": {
+    "app/src/main/assets/dictionaries/de.zgram": {
+      "bytes": 964373,
+      "sha256": "667dd2fc5be4131d6961c025edfbf7ee3aeda7bbdd3e25ab1223019b07416798"
+    },
+    "app/src/main/assets/dictionaries/de.zlex": {
+      "bytes": 16172774,
+      "sha256": "7685070fb07205eed8fdb0506915bde95134111823a6aed3753fa8be4d07eae0",
+      "entries": 921431
+    },
+    "app/src/main/assets/dictionaries/en.zlex": {
+      "bytes": 3730856,
+      "sha256": "acbad767d0e01279a20581a6d9a5b0c9883b9c7ccebdbc4af03ff8a326b25282",
+      "entries": 276867
+    },
+    "app/src/main/assets/dictionaries/es.zlex": {
+      "bytes": 9781108,
+      "sha256": "385fac9bc9b40f6fd8a39830f4421187a651e04de69e2a0be8901b444f41d055",
+      "entries": 670045
+    }
+  },
+  "notices": {
+    "app/src/main/assets/dictionary_notices/COPYING_GPLv3.txt": {
+      "bytes": 35147,
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    },
+    "app/src/main/assets/dictionary_notices/COPYING_LGPL_v2.1.txt": {
+      "bytes": 26530,
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+    },
+    "app/src/main/assets/dictionary_notices/COPYING_LGPLv3.txt": {
+      "bytes": 7652,
+      "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+    },
+    "app/src/main/assets/dictionary_notices/LICENSE.md": {
+      "bytes": 991,
+      "sha256": "2b70fd5cb8d3b34cc6ae322c969557a2270b99017594addb2531ef5ffd9e1b17"
+    },
+    "app/src/main/assets/dictionary_notices/README.txt": {
+      "bytes": 1168,
+      "sha256": "5c631e40ea77f14b8bd1438905b7a3da98288ba60f8f7a7cfc80255e54b41416"
+    },
+    "app/src/main/assets/dictionary_notices/README_de_DE_frami.txt": {
+      "bytes": 752,
+      "sha256": "c141f4f79c428b7348b5012836f4ad3db4d124f288f15effc22696dc876512ae"
+    },
+    "app/src/main/assets/dictionary_notices/README_en_GB.txt": {
+      "bytes": 10644,
+      "sha256": "18b5833de60a52ffcb6e5b6b5048bb5a5d910acfecd5b096985b77058223880c"
+    },
+    "app/src/main/assets/dictionary_notices/README_en_US.txt": {
+      "bytes": 15732,
+      "sha256": "168b4c01cb841f766a72f310b065c04d09cff46376c37a81d799593ce751c371"
+    },
+    "app/src/main/assets/dictionary_notices/README_hunspell_es.txt": {
+      "bytes": 2615,
+      "sha256": "0b5c39a863ecb61f5c5631ec1cd977667ef9bda6da6f90e80e9fc0edcbfadd97"
+    },
+    "app/src/main/assets/dictionary_notices/license.txt": {
+      "bytes": 15122,
+      "sha256": "df84246204e3c54cd24aebbc23714235f5fc41d754d53b65444a2afbf070130f"
+    }
+  },
+  "sources": {
+    "tools/dictionaries/sources/de_DE_frami.aff": {
+      "bytes": 19067,
+      "sha256": "646bf3333ac69c23e9d794533ee5241d6f755c359e8fe10a648f87613743d594"
+    },
+    "tools/dictionaries/sources/de_DE_frami.dic": {
+      "bytes": 4356903,
+      "sha256": "4ca3c958b0e5545910999bc246f668840bf8ede3df8e5e6790d05edd5a586c38"
+    },
+    "tools/dictionaries/sources/en_GB.aff": {
+      "bytes": 44158,
+      "sha256": "0fd6ed120ef28957847d98ba5149b117e27116cf81b5aa36208453f6755a36fd"
+    },
+    "tools/dictionaries/sources/en_GB.dic": {
+      "bytes": 1230571,
+      "sha256": "04e90f34f5263bf26780e9c4a442e9ad16584e227af49ddd1b3b21b01df5b29c"
+    },
+    "tools/dictionaries/sources/en_US.aff": {
+      "bytes": 3205,
+      "sha256": "e746c882dd6f303c2c46e7452804b9201115a6942cfeb15f18f8edf774d2e24e"
+    },
+    "tools/dictionaries/sources/en_US.dic": {
+      "bytes": 551762,
+      "sha256": "f0b1a234bd178bdd01875b2a392a9647f888b8fe879f79c52aae62c2759b3647"
+    },
+    "tools/dictionaries/sources/es_ES.aff": {
+      "bytes": 169202,
+      "sha256": "e73a9bf8e1383f4986a5dc9e2fbed49371c0c61f511c626d15586bd433c1cad9"
+    },
+    "tools/dictionaries/sources/es_ES.dic": {
+      "bytes": 715989,
+      "sha256": "6975dddec3d5d2c676069537bc67b4b5f786c65c5d4cf6703a82acf779ac9ec1"
+    },
+    "tools/dictionaries/sources/es_MX.aff": {
+      "bytes": 160081,
+      "sha256": "d966cb748e4a688ed75ec84b50c0835ac438e5325ee4fce703a093794f9cba7e"
+    },
+    "tools/dictionaries/sources/es_MX.dic": {
+      "bytes": 723507,
+      "sha256": "44ce35af220962c68f97962776639bef271f7d90a85ba924b539a36e33315f82"
+    }
+  }
+}

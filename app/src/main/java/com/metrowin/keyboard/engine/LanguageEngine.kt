@@ -29,6 +29,32 @@ class LanguageEngine(
     }
 
     companion object {
+        // Built-in assets are immutable for the lifetime of the application process.
+        // Do not cache imported dictionaries, user models, or Context instances.
+        private val extendedCache = HashMap<String, ExtendedLexicon>()
+        private var germanCache: GermanGrammar? = null
+
+        private fun builtInExtended(c: Context, id: String): ExtendedLexicon = synchronized(extendedCache) {
+            extendedCache[id] ?: try {
+                c.assets.open("dictionaries/$id.zlex").use { ExtendedLexicon.read(it, fingerprint = id == "de") }
+                    .also { extendedCache[id] = it }
+            } catch (_: java.io.IOException) {
+                ExtendedLexicon.EMPTY
+            } catch (_: IllegalArgumentException) {
+                ExtendedLexicon.EMPTY
+            }
+        }
+
+        private fun builtInGerman(c: Context, extended: ExtendedLexicon): GermanGrammar = synchronized(extendedCache) {
+            germanCache ?: (if (extended.size == 0) GermanGrammar.EMPTY else try {
+                c.assets.open("dictionaries/de.zgram").use { GermanGrammar.read(it, extended) }
+            } catch (_: java.io.IOException) {
+                GermanGrammar.EMPTY
+            } catch (_: IllegalArgumentException) {
+                GermanGrammar.EMPTY
+            }).also { germanCache = it }
+        }
+
         fun dictionaryFile(c: Context, id: String) = File(File(c.filesDir, "dictionaries").apply { mkdirs() }, "$id.txt")
         /** Whether [layout] has a word list to predict with: the one built in, or one that was imported (a language without one predicts only from what was typed). */
         fun hasDictionary(c: Context, layout: LanguageLayout): Boolean =
@@ -39,10 +65,18 @@ class LanguageEngine(
         fun load(c: Context, layout: LanguageLayout, customBlocked: String): LanguageEngine {
             val dictId = layout.dictionaryId
             val imported = dictionaryFile(c, dictId)
-            val dictionary = runCatching {
+            val dictionary = try {
                 val reader = if (imported.exists()) imported.bufferedReader() else c.assets.open("dictionaries/$dictId.txt").bufferedReader()
-                reader.use { WordDictionary.parse(it, layout.locale) }
-            }.getOrDefault(WordDictionary.EMPTY)
+                reader.use {
+                    val extended = if (!imported.exists() && dictId in setOf("en", "es", "de")) {
+                        builtInExtended(c, dictId)
+                    } else ExtendedLexicon.EMPTY
+                    val german = if (!imported.exists() && dictId == "de") builtInGerman(c, extended) else GermanGrammar.EMPTY
+                    WordDictionary.parse(it, layout.locale, extended = extended, german = german)
+                }
+            } catch (_: Exception) {
+                WordDictionary.EMPTY
+            }
             val blocklist = Blocklist()
             runCatching { c.assets.open("blocklists/${layout.locale.language}.txt").bufferedReader().use { blocklist.add(Blocklist.parse(it.readText())) } }
             blocklist.add(Blocklist.parse(customBlocked))

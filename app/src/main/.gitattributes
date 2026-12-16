@@ -1,0 +1,3 @@
+assets/dictionaries/*.zlex binary
+assets/dictionaries/*.zgram binary
+assets/dictionary_notices/** -text

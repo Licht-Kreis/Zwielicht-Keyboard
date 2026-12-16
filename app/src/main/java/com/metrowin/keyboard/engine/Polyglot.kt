@@ -48,32 +48,75 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
         val rs = engines.map { it.suggester.forTyped(typed, previous, o, touch, before, after) }
         val known = rs.any { it.typedIsKnown }
         val merged = LinkedHashMap<String, Double>()
-        rs.forEachIndexed { i, r -> val lw = ln(w[i]); for ((word, s) in r.scored) merged.merge(word, s + lw) { a, b -> max(a, b) } }
+        val owner = HashMap<String, Int>()
+        rs.forEachIndexed { i, r ->
+            val lw = ln(w[i])
+            for ((word, score) in r.scored) {
+                val weighted = score + lw
+                if (weighted > (merged[word] ?: Double.NEGATIVE_INFINITY)) {
+                    merged[word] = weighted
+                    owner[word] = i
+                }
+            }
+        }
+        val dominant = w.indices.maxByOrNull { w[it] } ?: home
+        fun display(word: String, source: Int?) =
+            if (o.germanCapitalization && source == dominant) engines[dominant].dictionary.displayCase(typed, word, locale)
+            else Text.matchCase(typed, word, locale)
         val lower = typed.lowercase(locale)
         val ordered = merged.entries.sortedByDescending { it.value }.map { it.key }.filter { it != lower }
         // The automatic fix: the best of the fixes the languages found, if no language knows the word and no other reading is as likely.
         var auto: String? = null
-        var autoWord: String? = null
+        var autoEngine: Int? = null
         if (!known && o.autocorrect) {
             var bestScore = Double.NEGATIVE_INFINITY
             rs.forEachIndexed { i, r ->
                 val s = r.autoScore ?: return@forEachIndexed
                 val a = r.autocorrect ?: return@forEachIndexed
-                if (s + ln(w[i]) > bestScore) { bestScore = s + ln(w[i]); auto = a }
+                if (s + ln(w[i]) > bestScore) { bestScore = s + ln(w[i]); auto = a; autoEngine = i }
             }
             val chosen = auto
             if (chosen != null) {
                 val raw = chosen.lowercase(locale)
-                autoWord = raw
                 val rival = ordered.firstOrNull { it != raw }?.let { merged[it] }
                 val own = merged[raw]
                 if (rs.any { it.ambiguous && it.autocorrect != null } || (rival != null && own != null && own - rival < TIE)) auto = null
             }
         }
+        // German casing is automatic only if German leads and no other active language knows
+        // the literal spelling. A case-only suggestion is still available when German leads.
+        val capital = rs.getOrNull(dominant)?.capitalization
+        val spelling = auto
+        if (spelling != null && autoEngine != dominant &&
+            autoEngine?.let { engines[it].dictionary.requiresCapital(spelling) } == true) {
+            auto = Text.matchCase(typed, spelling.lowercase(locale), locale)
+        }
+        if (auto == null && capital != null && rs[dominant].autocorrect == capital &&
+            (dominant == home || w[dominant] >= 0.70) &&
+            rs.indices.none { it != dominant && rs[it].typedIsKnown }) {
+            auto = capital
+        }
         val list = ArrayList<String>()
         auto?.let { list += it }
-        for (word in ordered) { val shown = Text.matchCase(typed, word, locale); if (shown != auto && list.size < Suggester.MAX_CANDIDATES) list += shown }
-        return WordSuggestions(typed, list, auto, known, ordered.take(12).map { it to (merged[it] ?: 0.0) }, null, false)
+        if (capital != null && capital !in list) list += capital
+        for (word in ordered) {
+            val shown = display(word, owner[word])
+            if (shown !in list && list.size < Suggester.MAX_CANDIDATES) list += shown
+        }
+        // Extended words have no measured frequency; never treat them as rivals of an
+        // automatic fix. Use only spare slots and prefer the language of the current text.
+        val extended = ArrayList<String>(ExtendedLexicon.MAX_COMPLETIONS)
+        for (i in engines.indices.sortedByDescending { w[it] }) {
+            for (word in rs[i].extended) {
+                if (list.size >= Suggester.MAX_CANDIDATES || extended.size >= ExtendedLexicon.MAX_COMPLETIONS) break
+                val shown = display(word, i)
+                if (shown in list || word == lower) continue
+                list += shown
+                extended += word
+            }
+            if (list.size >= Suggester.MAX_CANDIDATES || extended.size >= ExtendedLexicon.MAX_COMPLETIONS) break
+        }
+        return WordSuggestions(typed, list, auto, known, ordered.take(12).map { it to (merged[it] ?: 0.0) }, null, false, extended, capital)
     }
 
     /** The likely next words over all the languages, the likelier languages first. */
@@ -81,11 +124,20 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
         if (engines.size == 1) return engines[0].suggester.nextWords(previous, before, limit, o)
         val w = weights(recent)
         val mix = HashMap<String, Double>()
+        val owners = HashMap<String, Pair<Int, Double>>()
+        val dominant = w.indices.maxByOrNull { w[it] } ?: home
         engines.forEachIndexed { i, e ->
-            val own = e.suggester.nextWords(previous, before, limit * 2, o)
-            own.forEachIndexed { rank, word -> mix.merge(word, (own.size - rank).toDouble() * w[i]) { a, b -> a + b } }
+            val own = e.suggester.nextWordsScored(previous, before, limit * 2, o)
+            own.forEachIndexed { rank, (word, _) ->
+                val score = (own.size - rank).toDouble() * w[i]
+                mix.merge(word, score) { a, b -> a + b }
+                if (score > (owners[word]?.second ?: Double.NEGATIVE_INFINITY)) owners[word] = i to score
+            }
         }
-        return mix.entries.sortedByDescending { it.value }.map { it.key }.take(limit)
+        return mix.entries.sortedByDescending { it.value }.take(limit).map {
+            if (o.germanCapitalization && owners[it.key]?.first == dominant) engines[dominant].dictionary.displayCase("", it.key, locale)
+            else it.key
+        }
     }
 
     fun phrase(previous: String?, o: SuggestOptions, recent: List<String>): String? = engines.getOrNull(likely(recent))?.suggester?.phrase(previous, o)

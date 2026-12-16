@@ -11,6 +11,8 @@ data class SuggestOptions(
     val usePersonal: Boolean = true,
     /** Rank corrections by where the finger landed, the words around and what the user undid before (needs a [Corrector]). */
     val smart: Boolean = true,
+    /** Do not suggest German noun casing in email addresses or URLs. */
+    val germanCapitalization: Boolean = true,
 )
 
 /** What the bar shows while a word is being typed. [autocorrect] is the word that replaces [typed] when the user ends it. */
@@ -18,6 +20,10 @@ data class WordSuggestions(
     val typed: String, val candidates: List<String>, val autocorrect: String?, val typedIsKnown: Boolean,
     /** The best words with their scores (as in the dictionary, no case), the score of the automatic fix and whether two fixes were too alike: what [Polyglot] needs to put languages side by side. */
     val scored: List<Pair<String, Double>> = emptyList(), val autoScore: Double? = null, val ambiguous: Boolean = false,
+    /** Unscored completions, kept out of automatic correction and multilingual score comparisons. */
+    val extended: List<String> = emptyList(),
+    /** An explicit case-only alternative, distinct from spelling fixes and scores. */
+    val capitalization: String? = null,
 )
 
 /**
@@ -50,8 +56,9 @@ class Suggester(
         val cut = typed.indexOfFirst { Text.isApostrophe(it) }
         if (cut > 0 && cut < typed.length - 1 && !dictionary.contains(lower)) {
             val head = typed.substring(0, cut + 1)
-            val r = forTyped(typed.substring(cut + 1), previous, o, touch?.drop(cut + 1), before, after)
-            return WordSuggestions(typed, r.candidates.map { head + it }, r.autocorrect?.let { head + it }, r.typedIsKnown)
+            val r = forTyped(typed.substring(cut + 1), previous, o.copy(germanCapitalization = false), touch?.drop(cut + 1), before, after)
+            return WordSuggestions(typed, r.candidates.map { head + it }, r.autocorrect?.let { head + it }, r.typedIsKnown,
+                extended = r.extended.map { head.lowercase(locale) + it })
         }
         val known = isKnown(typed)
         val skip: (String) -> Boolean = { blocked(it, o) }
@@ -103,12 +110,30 @@ class Suggester(
 
         val ordered = scores.entries.sortedByDescending { it.value }.map { it.key }.filter { it != lower }
         val auto = if (o.autocorrect && !known && fix != null && !ambiguous && lower.length >= 2 && isSafeFix(lower, fix) && !(o.usePersonal && user.isRejected(lower, fix.word))) fix.word else null
+        // Casing is a separate operation: never use a fabricated score to compete with a typo fix.
+        // A generated compound is offered for selection, not automatically rewritten.
+        val capital = if (known && o.germanCapitalization && typed == lower && !skip(lower)) dictionary.capitalization(lower) else null
+        val autoCapital = capital?.takeIf {
+            o.autocorrect && dictionary.requiresCapital(lower) && !(o.usePersonal && user.isRejected(lower, lower))
+        }
+        val available = MAX_CANDIDATES - if (capital != null) 1 else 0
         val list = ArrayList<String>()
         if (auto != null) list += auto
-        for (w in ordered) if (w != auto && list.size < MAX_CANDIDATES) list += w
+        for (w in ordered) if (w != auto && list.size < available) list += w
+        // Only fill unused slots. Keep existing corrections, frequency-ranked completions and
+        // learned/contextual suggestions exactly where they were before the extended search.
+        val extended = if (list.size < available) {
+            dictionary.completeExtended(lower, available - list.size) { it in scores || skip(it) }
+        } else emptyList()
+        list.addAll(extended)
+        fun display(word: String) = if (o.germanCapitalization) dictionary.displayCase(typed, word, locale) else Text.matchCase(typed, word, locale)
+        val shown = buildList {
+            capital?.let { add(it) }
+            addAll(list.map(::display))
+        }
         return WordSuggestions(
-            typed, list.map { Text.matchCase(typed, it, locale) }, auto?.let { Text.matchCase(typed, it, locale) }, known,
-            ordered.take(12).map { it to (scores[it] ?: 0.0) }, if (auto != null) fix?.score else null, ambiguous,
+            typed, shown, auto?.let(::display) ?: autoCapital, known,
+            ordered.take(12).map { it to (scores[it] ?: 0.0) }, if (auto != null) fix?.score else null, ambiguous, extended, capital,
         )
     }
 
@@ -169,7 +194,10 @@ class Suggester(
     }
 
     /** Words likely to come after [previous] (and [before], the word before that), best first. */
-    fun nextWords(previous: String?, before: String?, limit: Int, o: SuggestOptions): List<String> = nextWordsScored(previous, before, limit, o).map { it.first }
+    fun nextWords(previous: String?, before: String?, limit: Int, o: SuggestOptions): List<String> =
+        nextWordsScored(previous, before, limit, o).map {
+            if (o.germanCapitalization) dictionary.displayCase("", it.first, locale) else it.first
+        }
 
     fun nextWordsScored(previous: String?, before: String?, limit: Int, o: SuggestOptions): List<Pair<String, Double>> {
         if (!o.nextWord) return emptyList()
