@@ -168,3 +168,42 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
 }
+
+// Prepare Robolectric framework dependencies through Gradle instead of
+// downloading them separately during unit test execution.
+val robolectricSdkVersions = listOf(
+    "14-robolectric-10818077-i7",
+    "15-robolectric-12650502-i7"
+)
+
+val robolectricSdkArchives = robolectricSdkVersions.map { version ->
+    configurations.detachedConfiguration(
+        dependencies.create(
+            "org.robolectric:android-all-instrumented:$version@jar"
+        )
+    ).apply {
+        isTransitive = false
+    }
+}
+
+val robolectricSdkDirectory =
+    layout.buildDirectory.dir("robolectric-sdk")
+
+val prepareRobolectricSdk =
+    tasks.register<org.gradle.api.tasks.Sync>("prepareRobolectricSdk") {
+        from(robolectricSdkArchives)
+        into(robolectricSdkDirectory)
+    }
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.usePreinstrumentedJars", "true")
+    systemProperty(
+        "robolectric.dependency.dir",
+        robolectricSdkDirectory.get().asFile.absolutePath
+    )
+
+    inputs.dir(robolectricSdkDirectory)
+}
