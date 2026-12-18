@@ -68,6 +68,18 @@ class RomajiBuffer {
 
     private val done = ArrayList<Seg>()
     private var pending = ""
+    private var original = ""
+
+    /** Copy segment boundaries as well as the letters (e.g. the first half of a doubled consonant). */
+    fun copyFrom(other: RomajiBuffer) {
+        if (this === other) return
+        done.clear()
+        done.addAll(other.done)
+        pending = other.pending
+        original = other.original
+    }
+
+    fun isNumber() = done.isNotEmpty() && pending.isEmpty() && done.first().kana.first() in '0'..'9'
 
     val isEmpty get() = done.isEmpty() && pending.isEmpty()
 
@@ -75,7 +87,7 @@ class RomajiBuffer {
     fun display(): String = done.joinToString("") { it.kana } + pending
 
     /** Exactly the letters typed. */
-    fun raw(): String = done.joinToString("") { it.raw } + pending
+    fun raw(): String = done.joinToString("") { it.raw } + original
 
     /** As hiragana, with a lone n at the end taken as ん (what committing the word writes). */
     fun hiragana(): String = done.joinToString("") { it.kana } + if (pending == "n" || pending == "nn") "ん" else pending
@@ -90,7 +102,23 @@ class RomajiBuffer {
 
     /** A lone n at the end is ん now (it was waiting to see if a vowel followed): the word is being ended. */
     fun settleN() {
-        if (pending == "n" || pending == "nn") { done += Seg("ん", pending); pending = "" }
+        if (pending == "n" || pending == "nn") { done += Seg("ん", original); pending = ""; original = "" }
+    }
+
+    /** All legal phrase edges in one pass, measured in kana rather than keystrokes. */
+    internal fun syllableEnds(): List<Int> {
+        var end = 0
+        return done.map { end += it.kana.length; end }
+    }
+
+    /** Partial conversions must not consume only the first kana of e.g. きゃ. */
+    fun isBoundary(count: Int): Boolean {
+        var end = 0
+        for (seg in done) {
+            end += seg.kana.length
+            if (end >= count) return end == count
+        }
+        return false
     }
 
     /** Takes the first [count] kana off the front: they have been written. A syllable is never cut, so a count that ends inside one takes all of it. */
@@ -99,19 +127,20 @@ class RomajiBuffer {
         while (left > 0 && done.isNotEmpty()) { left -= done.removeAt(0).kana.length }
     }
 
-    fun clear() { done.clear(); pending = "" }
+    fun clear() { done.clear(); pending = ""; original = "" }
 
-    /** [ch] is a lower case letter, or "-" for the long vowel mark. */
-    fun type(ch: Char) { pending += ch; drain() }
+    /** Match without case, but keep the spelling for Latin-script candidates. */
+    fun type(ch: Char) { original += ch; pending += ch.lowercaseChar(); drain() }
 
     /** Takes back the last thing on screen: a waiting letter, or else the last syllable. */
     fun backspace() {
-        if (pending.isNotEmpty()) pending = pending.dropLast(1)
+        if (pending.isNotEmpty()) { pending = pending.dropLast(1); original = original.dropLast(1) }
         else if (done.isNotEmpty()) done.removeAt(done.size - 1)
     }
 
     private fun emit(kana: String, consumed: Int) {
-        done += Seg(kana, pending.substring(0, consumed))
+        done += Seg(kana, original.substring(0, consumed))
+        original = original.substring(consumed)
         pending = pending.substring(consumed)
     }
 

@@ -95,4 +95,53 @@ class JaConverterTest {
     @Test fun candidatesPrintReadably() {
         assertEquals("今日/2", JaCandidate("今日", 2).toString())
     }
+
+    @Test fun historyCanBeExcludedWithoutDeletingItOrDisablingImports() {
+        val history = JaHistory().apply { record("かんじ", "漢字") }
+        val imported = com.metrowin.keyboard.engine.JaTextWords().apply {
+            add("ぬ", com.metrowin.keyboard.engine.JaWord("抜", JaDictionary.GENERIC, JaDictionary.GENERIC, 100))
+        }
+        val c = converter(imported, history)
+        assertEquals("漢字", c.convert("かんじ", 1).first().text)
+        assertEquals("感じ", c.convert("かんじ", 1, useHistory = false).first().text)
+        assertTrue(c.convert("ぬ", 12, useHistory = false).any { it.text == "抜" })
+        assertEquals("漢字", c.convert("かんじ", 1).first().text)
+    }
+
+    @Test fun onlyTheExpandedRequestFetchesDeepHomophones() {
+        val requested = mutableListOf<Int>()
+        val words = object : JaSource {
+            override val maxLength = 1
+            override fun find(reading: String, codes: ByteArray, from: Int, to: Int, limit: Int,
+                              out: com.metrowin.keyboard.engine.JaSink): Boolean {
+                requested += limit
+                repeat(limit) { out.add("候補$it", 1, 1, 100 + it) }
+                return false
+            }
+        }
+        val c = converter(words)
+        val strip = c.convert("ぬ", 12)
+        assertEquals(listOf(30), requested)
+        assertTrue(strip.size <= 12)
+        assertFalse(strip.any { it.text == "候補35" })
+        val panel = c.convert("ぬ", 48)
+        assertEquals(listOf(30, 48), requested)
+        assertEquals(48, panel.size)
+        assertEquals(strip.first().text, panel.first().text)
+        assertTrue(panel.any { it.text == "候補35" })
+        assertEquals(panel.size, panel.distinctBy { it.text to it.span }.size)
+    }
+
+    @Test fun expandedChoicesKeepScriptsAndRespectHistoryExclusion() {
+        val history = JaHistory().apply { record("かんじ", "個人用") }
+        val c = converter(history)
+        val buffer = com.metrowin.keyboard.engine.RomajiBuffer().apply { "kanji".forEach { type(it) } }
+        val saved = history.serialize()
+        val privateChoices = com.metrowin.keyboard.engine.JapaneseCandidates.forBar(
+            buffer, c.convert("かんじ", 48, useHistory = false), 48).map { it.text }
+        assertFalse("個人用" in privateChoices)
+        assertTrue(privateChoices.containsAll(listOf("感じ", "漢字", "かんじ", "カンジ", "kanji", "ｋａｎｊｉ")))
+        assertTrue(c.convert("かんじ", 48).any { it.text == "個人用" })
+        assertEquals(saved, history.serialize())
+    }
 }

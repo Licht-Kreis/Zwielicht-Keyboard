@@ -51,6 +51,8 @@ data class Slot(
     /** A word already in the text that [text] replaces (the suggestions for a word the cursor is on). */ val replaces: String? = null,
     /** The live translation of the sentence being typed. */ val translated: Boolean = false,
     /** A name from the contacts, offered after an @. */ val contact: Boolean = false,
+    /** Valid only for the Japanese suggestion request which produced this slot. */
+    val japaneseRequest: Int? = null,
 )
 
 /**
@@ -152,6 +154,13 @@ class SuggestionBar(context: Context) : View(context) {
     fun setSlots(s: List<Slot?>, extra: List<Slot> = emptyList(), ranked: Boolean = false) {
         val old = slots
         val changed = s != old || extra != more || ranked != this.ranked
+        // A delayed conversion can replace the item at the pressed index before ACTION_UP.
+        // Cancel only a pending candidate tap. Leave gestures and the fixed buttons alone.
+        if (changed && fingerDown && !dragging && pressedIndex >= 0 && !toolsOpen &&
+            (old.any { it?.japaneseRequest != null } || s.any { it?.japaneseRequest != null })) {
+            removeCallbacks(hold)
+            pressedIndex = NONE
+        }
         more = extra; this.ranked = ranked
         if (s != old) { slots = s; beginFade(old, s) }
         if (changed) {
@@ -161,6 +170,13 @@ class SuggestionBar(context: Context) : View(context) {
             if (!(fingerDown && dragging) && (flying || physics.position != 0f)) { physics.returnToRest(); startFling() }
         }
         if (!toolsOpen) invalidate()
+    }
+
+    /** Do not fade text from a previous editor or privacy context into the new one. */
+    internal fun clearImmediately() {
+        setSlots(listOf(null, null, null))
+        endFade()
+        invalidate()
     }
 
     /** Whether the suggestions fade in and out (a setting). */

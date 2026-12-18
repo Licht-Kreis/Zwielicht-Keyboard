@@ -80,4 +80,59 @@ class RomajiTest {
         assertEquals("hello", JapaneseCandidates.fallback(conv("hello")).first().text)
         assertTrue(JapaneseCandidates.fallback(conv("nihon")).all { it.span == 0 })
     }
+
+    @Test fun partialCandidateBoundariesPreserveSmallKanaAndPendingLetters() {
+        val b = conv("kyouhak")
+        assertEquals("きょうはk", b.display())
+        for (i in listOf(-1, 0, 1, 5)) assertFalse(b.isBoundary(i))
+        for (i in listOf(2, 3, 4)) assertTrue(b.isBoundary(i))
+        b.consume(2)
+        assertEquals("うはk", b.display())
+        assertTrue(b.isBoundary(2))
+        assertFalse(b.isBoundary(3))
+    }
+
+    private fun choices(raw: String) = JapaneseCandidates.forBar(conv(raw), emptyList(), 12).map { it.text }
+
+    @Test fun scriptsPreserveOriginalLettersAndCase() {
+        assertEquals(listOf("ありがとう", "アリガトウ", "Arigatou", "Ａｒｉｇａｔｏｕ"), choices("Arigatou"))
+        assertEquals(listOf("にほん", "ニホン", "nihon", "ｎｉｈｏｎ"), choices("nihon"))
+        assertEquals(listOf("k", "ｋ"), choices("k"))
+    }
+
+    @Test fun numbersRespectJapaneseGroupsAndLeadingZeros() {
+        assertEquals(listOf("2026", "２０２６", "二〇二六", "二千二十六"), choices("2026"))
+        assertEquals(listOf("007", "００７", "〇〇七"), choices("007"))
+        assertEquals(listOf("0", "０", "〇"), choices("0"))
+        assertEquals("十", choices("10").last())
+        assertEquals("一億一", choices("100000001").last())
+        assertEquals("一兆一万十", choices("1000000010010").last())
+        assertEquals("一京", choices("10000000000000000").last())
+        assertEquals(3, choices("9".repeat(24)).size)
+    }
+
+    @Test fun crowdedBarKeepsBestAndScriptsWithoutSplittingKana() {
+        val ranked = (1..20).map { com.metrowin.keyboard.engine.JaCandidate("候補$it", 3) }
+        val b = conv("kyou")
+        val list = JapaneseCandidates.forBar(b, ranked, 12)
+        assertEquals(12, list.size)
+        assertEquals("候補1", list.first().text)
+        assertEquals(listOf("きょう", "キョウ", "kyou", "ｋｙｏｕ"), list.takeLast(4).map { it.text })
+        assertTrue(list.takeLast(4).all { it.span == 0 })
+        assertEquals("候補1", JapaneseCandidates.forBar(b, ranked, 1).single().text)
+        assertTrue(JapaneseCandidates.forBar(b, ranked, 0).isEmpty())
+        val invalid = com.metrowin.keyboard.engine.JaCandidate("切", 1)
+        assertFalse(JapaneseCandidates.forBar(b, listOf(invalid), 12).contains(invalid))
+    }
+
+    @Test fun restoringSegmentsKeepsTheExactSpellingAndBackspaceBoundaries() {
+        val b = conv("KiTTe")
+        val saved = RomajiBuffer().also { it.copyFrom(b) }
+        b.clear()
+        assertEquals("きって", saved.display())
+        assertEquals("KiTTe", saved.raw())
+        saved.backspace()
+        assertEquals("きっ", saved.display())
+        assertEquals("KiT", saved.raw())
+    }
 }

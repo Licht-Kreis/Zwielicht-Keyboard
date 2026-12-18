@@ -63,7 +63,7 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
      * The candidates for [reading] (kana), at most [limit]: the best conversion of all of it first, then the best ones of its first phrase,
      * the other conversions of all of it, and at last the reading in hiragana and in katakana.
      */
-    fun convert(reading: String, limit: Int): List<JaCandidate> {
+    fun convert(reading: String, limit: Int, useHistory: Boolean = true, previous: String? = null): List<JaCandidate> {
         val n = reading.length
         if (n == 0) return emptyList()
         val kata = Romaji.katakana(reading)
@@ -71,7 +71,9 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
         val out = LinkedHashMap<String, JaCandidate>()
         fun put(c: JaCandidate) { out.putIfAbsent(c.text + "/" + c.span, c) }
         if (codes != null) {
-            val g = build(reading, codes)
+            // A larger request is made only after the user expands the strip.
+            val expanded = limit > 12
+            val g = build(reading, codes, useHistory, expanded, previous)
             val paths = search(g)
             val done = finish(g, paths)
             if (done.isNotEmpty()) {
@@ -81,9 +83,10 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
                 if (first < n) {
                     for (c in partial(g, paths, first, 5)) put(c)
                 }
+                val alternatives = if (expanded) limit.coerceAtMost(48) else WHOLE_ALTERNATIVES
                 var more = 0
                 for (d in done.drop(1)) {
-                    if (more >= WHOLE_ALTERNATIVES) break
+                    if (more >= alternatives) break
                     val c = JaCandidate(text(g, trace(g, paths, d)), n)
                     if (!out.containsKey(c.text + "/" + c.span)) { put(c); more++ }
                 }
@@ -94,20 +97,29 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
         return out.values.take(limit)
     }
 
-    private fun build(reading: String, codes: ByteArray): Lattice {
+    private fun build(reading: String, codes: ByteArray, useHistory: Boolean, expanded: Boolean, previous: String?): Lattice {
         val n = reading.length
         val g = Lattice(n)
         for (s in 0 until n) {
             for (src in sources) {
+                // Imported dictionaries remain active. Only automatic choice history is personalisation.
+                if (!useHistory && src is JaHistory) continue
                 var len = 1
                 val most = minOf(src.maxLength, n - s)
                 while (len <= most) {
                     val e = s + len
-                    val limit = if (s == 0 && e == n) PER_SPAN_WHOLE else PER_SPAN
+                    val limit = when {
+                        s != 0 || e != n -> PER_SPAN
+                        expanded -> 48
+                        else -> PER_SPAN_WHOLE
+                    }
                     val sink = object : JaSink {
                         override fun add(surface: String, lid: Int, rid: Int, cost: Int) { g.add(s, e, surface, lid, rid, cost) }
                     }
-                    if (!src.find(reading, codes, s, e, limit, sink)) break
+                    val more = if (s == 0 && previous != null && src is JaHistory)
+                        src.findAfter(previous, reading, e, limit, sink)
+                    else src.find(reading, codes, s, e, limit, sink)
+                    if (!more) break
                     len++
                 }
             }
@@ -174,18 +186,42 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
      * Where the first phrase of a path ends: a word with what belongs to it (particles, auxiliaries, suffixes), with the nouns that
      * follow a noun and the prefixes that go before one. The next independent word begins the next phrase.
      */
-    private fun firstPhraseEnd(g: Lattice, nodes: IntArray): Int {
-        for (i in 1 until nodes.size) {
-            val prev = core.idClass(g.lid[nodes[i - 1]]); val cur = core.idClass(g.lid[nodes[i]])
-            val boundary = when {
-                cur == 1 -> false
-                prev == 2 -> false
-                cur == 3 -> prev != 3
-                else -> true
-            }
-            if (boundary) return g.end[nodes[i - 1]]
+    private fun startsPhrase(g: Lattice, nodes: IntArray, i: Int): Boolean {
+        val prev = core.idClass(g.lid[nodes[i - 1]])
+        return when (core.idClass(g.lid[nodes[i]])) {
+            1 -> false
+            3 -> prev != 2 && prev != 3
+            else -> prev != 2
         }
+    }
+
+    private fun firstPhraseEnd(g: Lattice, nodes: IntArray): Int {
+        for (i in 1 until nodes.size) if (startsPhrase(g, nodes, i)) return g.end[nodes[i - 1]]
         return g.n
+    }
+
+    /** Keep the winning path's surfaces, including contextual choices and attached particles. */
+    internal fun phrases(buffer: RomajiBuffer, personal: Boolean, previous: String? = null): JaPhrases? {
+        if (buffer.hasPending()) return null
+        val reading = buffer.settled()
+        if (reading.isEmpty()) return null
+        val codes = JaDictionary.encode(reading) ?: return null
+        val ends = buffer.syllableEnds()
+        val g = build(reading, codes, personal, false, previous)
+        val paths = search(g)
+        val best = finish(g, paths).firstOrNull() ?: return null
+        val nodes = trace(g, paths, best)
+        val parts = mutableListOf<JaPhrase>()
+        val surface = StringBuilder()
+        for ((i, node) in nodes.withIndex()) {
+            surface.append(g.surface[node])
+            val end = g.end[node]
+            if (i == nodes.lastIndex || (ends.binarySearch(end) >= 0 && startsPhrase(g, nodes, i + 1))) {
+                parts += JaPhrase(end, surface.toString())
+                surface.setLength(0)
+            }
+        }
+        return JaPhrases(reading, ends, parts, 0, this, personal, previous)
     }
 
     /** The cheapest different writings of the first [end] kana, as candidates that take just those. */

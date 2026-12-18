@@ -90,4 +90,19 @@ class JaFormatsTest {
         h.record("あい", "あい"); h.record("", "愛"); h.record("あい", "")
         assertTrue(h.isEmpty)
     }
+
+    @Test fun undoOnlyReversesOneCurrentChoice() {
+        val h = JaHistory()
+        val first = h.record("かんじ", "漢字")!!
+        val before = h.serialize()
+        val second = h.record("かんじ", "漢字")!!
+        assertFalse(h.undoChoice(first, "かんじ", "漢字"))
+        assertTrue(h.undoChoice(second, "かんじ", "漢字"))
+        assertEquals(before, h.serialize())
+        assertFalse(h.undoChoice(second, "かんじ", "漢字"))
+        val last = h.record("かんじ", "感じ")!!
+        h.clear()
+        assertFalse(h.undoChoice(last, "かんじ", "感じ"))
+        assertTrue(h.isEmpty)
+    }
 }

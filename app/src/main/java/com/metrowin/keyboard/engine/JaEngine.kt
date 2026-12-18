@@ -72,7 +72,11 @@ class JaEngine(private val context: Context) {
     }
 
     /** The conversions of [reading], or null while the dictionary is not there (not loaded yet, or not installed). */
-    fun convert(reading: String, limit: Int): List<JaCandidate>? = converter?.convert(reading, limit)
+    fun convert(reading: String, limit: Int, useHistory: Boolean = true, previous: String? = null): List<JaCandidate>? =
+        converter?.convert(reading, limit, useHistory, previous)
+
+    internal fun phrases(buffer: RomajiBuffer, personal: Boolean, previous: String? = null): JaPhrases? =
+        converter?.phrases(buffer, personal, previous)
 
     // ---- the main dictionary -------------------------------------------------------------------------------------------------
 
@@ -237,9 +241,14 @@ class JaEngine(private val context: Context) {
     }
 
     /** Remembers that [surface] was chosen for [reading]. */
-    fun learn(reading: String, surface: String) {
-        history.record(reading, surface)
+    fun learn(reading: String, surface: String, previous: String? = null): Long? {
+        val token = history.record(reading, surface, previous) ?: return null
         if (++unsaved >= SAVE_EVERY) flush()
+        return token
+    }
+
+    fun undoChoice(token: Long, reading: String, surface: String) {
+        if (history.undoChoice(token, reading, surface) && ++unsaved >= SAVE_EVERY) flush()
     }
 
     @Synchronized

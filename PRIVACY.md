@@ -6,6 +6,7 @@ Zwielicht Keyboard has no analytics, no ads and no trackers, and no account.
 | --- | --- |
 | What you type | Nowhere. Not stored, except as the learning below. |
 | What the keyboard learns (word counts, which word follows which) | Only the phone's private storage; never learned in password fields or when the app asks for no personalised learning; exportable and erasable in *Settings → Suggestions*. |
+| Japanese conversion history | Readings, chosen text, preceding accepted Japanese conversions and their counts are stored locally and included in user-created backups. The keyboard uses its own accepted conversions as context keys. Incognito, per-app private typing, disabled learning and editors requesting no personalised learning disable both learning and ranking from this history. Enabled dictionary imports remain available. Erase history in *Settings → Japanese conversion → Forget what I chose*. |
 | Clipboard history (text, pictures) | Only the phone's private storage; not recorded from password fields or items marked sensitive; the limit is yours. |
 | GIFs | The search word goes to the source you chose (GIPHY, Tenor, Klipy, Imgur or your own service; no user identifier is sent), only when you open the GIF panel. A folder on the phone sends nothing. |
 | Translation | The text you translate goes to the service you chose (Google by default), only when you translate; disabled in password fields. |

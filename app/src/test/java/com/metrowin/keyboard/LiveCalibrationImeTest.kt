@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.metrowin.keyboard.calibration.LiveTap
 import com.metrowin.keyboard.layout.Key
 import com.metrowin.keyboard.layout.KeyType
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -15,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
@@ -24,6 +26,7 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LiveCalibrationImeTest {
     private lateinit var app: KeyboardApp
+    private var controller: ServiceController<TestIME>? = null
     private lateinit var ime: TestIME
     private lateinit var box: EditText
 
@@ -38,10 +41,19 @@ class LiveCalibrationImeTest {
         ime.onStartInput(info, false); ime.onStartInputView(info, false); idle()
     }
 
+    @After fun tearDown() {
+        // onDestroy unregisters listeners and shuts down the IME's background executors.
+        controller?.destroy()
+        controller = null
+    }
+
     @Before fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        app.prefs.sp.edit().clear().putString(K.LANGUAGES, "it,en").putString(K.CURRENT_LANGUAGE, "it").commit()
-        ime = Robolectric.buildService(TestIME::class.java).create().get()
+        // The service preloads every enabled dictionary during onCreate.
+        app.prefs.sp.edit().clear().putString(K.LANGUAGES, "it").putString(K.CURRENT_LANGUAGE, "it").commit()
+        val service = Robolectric.buildService(TestIME::class.java).create()
+        controller = service
+        ime = service.get()
         ime.worker = java.util.concurrent.Executor { it.run() }
         val root = ime.onCreateInputView()
         root.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(900, android.view.View.MeasureSpec.EXACTLY))

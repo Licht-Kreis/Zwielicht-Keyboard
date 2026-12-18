@@ -66,6 +66,11 @@ import com.metrowin.keyboard.ui.TutorialPanel
 import com.metrowin.keyboard.ui.EmojiPanel
 import com.metrowin.keyboard.ui.EmojiResults
 import com.metrowin.keyboard.engine.JaCandidate
+import com.metrowin.keyboard.ui.JapaneseExpandButton
+import com.metrowin.keyboard.ui.JapanesePhraseEditor
+import com.metrowin.keyboard.engine.JaDictionary
+import com.metrowin.keyboard.engine.JaPhrases
+import com.metrowin.keyboard.ui.JapaneseCandidatePanel
 import com.metrowin.keyboard.engine.JapaneseCandidates
 import com.metrowin.keyboard.engine.RomajiBuffer
 import com.metrowin.keyboard.ui.GifPanel
@@ -125,6 +130,16 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var bar: SuggestionBar? = null
     private var strip: FrameLayout? = null
     private var frame: FrameLayout? = null
+    internal var japaneseExpand: JapaneseExpandButton? = null
+        private set
+    internal var japanesePanel: JapaneseCandidatePanel? = null
+        private set
+    internal var phraseButton: android.widget.TextView? = null
+        private set
+    internal var phraseEditor: JapanesePhraseEditor? = null
+        private set
+    private var expandJapanese: (() -> Unit)? = null
+    @Volatile private var panelGeneration = 0
     private var keyboard: KeyboardView? = null
     private var emoji: EmojiPanel? = null
     private var emojiResults: EmojiResults? = null
@@ -177,6 +192,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // waiting); [romaji] knows what it is made of. They are in step when the display matches (a word that was ended some other way leaves
     // [romaji] stale, and it is simply started again at the next letter).
     private val romaji = RomajiBuffer()
+    // Once restricted, a composition (including its uncommitted suffix) stays restricted.
+    private var japanesePersonal = false
 
     // Where each letter of the word being typed was tapped, for the correction (see Corrector). Kept as a log of the last letters typed
     // that is checked against the word before use, so a word that was not typed key by key (a restored one) simply has no touch data.
@@ -190,7 +207,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var ctxWords: List<String> = emptyList()
     private var afterWord: String? = null
     private var latest: WordSuggestions? = null
-    private var suggestSeq = 0
+    @Volatile private var suggestSeq = 0
     private var lastCorrection: Correction? = null
     private var autoSpace = false
     private var lastSwipe: SwipeResult? = null
@@ -205,7 +222,24 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (key == K.EMOJI_RECENT || key == K.EMOJI_COUNTS || key == K.EMOJI_FAVORITES || key == "emoji_tones") {
             return@OnSharedPreferenceChangeListener
         }
+        if (key == K.LANGUAGES || key == K.CURRENT_LANGUAGE) {
+            clearJapaneseContext()
+            reconversion = null
+            closeJapanesePanel(clear = true)
+        }
+        if (key == K.MORE_SUGGESTIONS && !romaji.isEmpty) updateSuggestions()
         if (key == K.CUSTOM_BLOCKED) app.reloadEngines()
+        if (key == K.LEARN || key == K.INCOGNITO || key == K.APP_RULES || key == K.JA_CONVERT || key == null) {
+            clearJapaneseContext()
+            reconversion = null
+            currentInputEditorInfo?.let { classify(it) }
+            if (!romaji.isEmpty) {
+                if (!learningOn || !prefs.learn || privateNow()) japanesePersonal = false
+                suggestSeq++
+                bar?.clearImmediately()
+                updateSuggestions()
+            }
+        }
         scheduleRefresh()
     }
     private val adaptiveListener: () -> Unit = { if (prefs.adaptiveColor) scheduleRefresh() }
@@ -239,6 +273,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(expireConversion)
+        resetJapanese()
         cancelTurnstile()
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefsListener)
         AdaptiveColor.remove(adaptiveListener)
@@ -252,6 +288,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onEvaluateFullscreenMode() = false
 
     override fun onCreateInputView(): View {
+        closeJapanesePanel(clear = true)
         val ctx = this
         val kb = KeyboardView(ctx).also { it.listener = this }
         val bar = SuggestionBar(ctx).also { it.listener = this; it.haptic = { strength, ms -> feedback.pulse(strength, ms) } }
@@ -262,7 +299,27 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         frame.addView(kb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val strip = FrameLayout(ctx).apply { visibility = View.GONE }
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val barRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        barRow.addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val expand = JapaneseExpandButton(ctx).apply {
+            visibility = View.GONE
+            contentDescription = getString(R.string.ja_expand_candidates)
+            setOnClickListener {
+                if (japanesePanel != null) closeJapanesePanel() else expandJapanese?.invoke()
+            }
+        }
+        val phrases = android.widget.TextView(ctx).apply {
+            setText(R.string.ja_phrase_mode)
+            contentDescription = ctx.getString(R.string.ja_edit_phrases)
+            gravity = android.view.Gravity.CENTER
+            textSize = 16f
+            visibility = View.GONE
+        }
+        phraseButton = phrases
+        barRow.addView(phrases, LinearLayout.LayoutParams((resources.displayMetrics.density * 56).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        japaneseExpand = expand
+        barRow.addView(expand, LinearLayout.LayoutParams((resources.displayMetrics.density * 48).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(barRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val actionRow = com.metrowin.keyboard.ui.ActionRow(ctx).also { it.visibility = View.GONE; it.onAction = { id -> if (id == "edit") onTool(Tool.EDIT) else editListener.onAction(id) } }
         root.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 48).toInt()))
         root.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 100).toInt()))
@@ -292,6 +349,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         super.onStartInput(attribute, restarting)
         actionRowAnimationReadyAt = SystemClock.uptimeMillis() + ACTION_ROW_IME_TRANSITION_GUARD_MS
         if (!restarting) hasSelection = false
+        resetJapanese()
         composing.clear(); latest = null; lastCorrection = null; autoSpace = false; lastSwipe = null
         classify(attribute)
         updateActionRow()
@@ -346,12 +404,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        anchor?.let { if (newSelStart != it.end || newSelEnd != it.end) anchor = null }
+        reconversion?.let {
+            if (newSelStart != it.end || newSelEnd != it.end) reconversion = null
+        }
         hasSelection = newSelStart >= 0 && newSelEnd >= 0 && newSelStart != newSelEnd
         updateActionRow()
         // Updates that were sent before our own last edit arrive late: they must not end the word being typed.
+        if (japanesePanel != null && (hasSelection || newSelStart != candidatesEnd)) closeJapanesePanel()
         val ours = SystemClock.uptimeMillis() - lastEdit < 250
         if (composing.isNotEmpty() && !ours && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             // The cursor left the word being typed: it is a finished word now.
+            resetJapanese()
             composing.clear(); currentInputConnection?.finishComposingText(); latest = null
         }
         if (composing.isEmpty()) {
@@ -370,6 +434,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private val contextRefresh = Runnable { refreshContext(); updateSuggestions() }
 
     private fun finishComposingQuietly() {
+        resetJapanese()
         if (composing.isNotEmpty()) { composing.clear(); currentInputConnection?.finishComposingText() }
     }
 
@@ -405,6 +470,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             (field == Field.TEXT || field == Field.EMAIL || field == Field.URI)
         val noLearning = (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         learningOn = prefs.learn && field == Field.TEXT && !noLearning && !inLauncher && !privateNow()
+        if (!learningOn) japanesePersonal = false
     }
 
     /** Incognito, or an app set to private typing: nothing is learned, kept in the clipboard history or counted. */
@@ -444,6 +510,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private fun setLanguage(layout: LanguageLayout) {
+        reconversion = null
         finishWord(autocorrect = false)
         prefs.currentLanguage = layout.id
         engine = null
@@ -481,7 +548,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val kb = keyboard ?: return
         val picture = if (prefs.usePictureAccent && prefs.imageBackground) prefs.pictureAccent else 0
         val c = KeyboardTheme.resolve(this, prefs, KeyboardTheme.isSystemDark(this), if (prefs.adaptiveColor) AdaptiveColor.color else null, picture)
+        if (colors != c) closeJapanesePanel()
         colors = c
+        japaneseExpand?.colors = c
+        phraseButton?.setBackgroundColor(c.bar)
+        phraseButton?.setTextColor(c.text)
         kb.setColors(c); bar?.setColors(c); emoji?.setColors(c); emojiResults?.setColors(c); clipResults?.setColors(c); miniField?.setColors(c); clipboardPanel?.setColors(c); gifPanel?.setColors(c); translatePanel?.setColors(c); tutorialPanel?.setColors(c)
         root?.setBackgroundColor(c.background)
         kb.setBackgroundImage(backgroundBitmap(), prefs.imageDim)
@@ -654,6 +725,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onShiftLongPress() { setShift(if (shift == 2) 0 else 2) }
 
     override fun onFunction(key: Key, repeat: Boolean) {
+        if (key.type != KeyType.SHIFT) anchor = null
+        if (key.type != KeyType.BACKSPACE || repeat) reconversion = null
         when (key.type) {
             KeyType.SHIFT -> {
                 val now = SystemClock.uptimeMillis()
@@ -681,6 +754,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onCursorMove(steps: Int) = onCursorMoveMode(steps, select = false, word = false)
 
     override fun onCursorMoveMode(steps: Int, select: Boolean, word: Boolean) {
+        reconversion = null
         finishWord(false)
         if (word) { repeat(kotlin.math.abs(steps)) { edit.moveWord(if (steps > 0) 1 else -1, select) }; return }
         val code = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
@@ -729,6 +803,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // --- the pointing stick -----------------------------------------------------------------------------------------
 
     override fun onStickEngaged(on: Boolean) {
+        reconversion = null
         if (on) finishWord(false)
         bar?.setCursorCompassActive(on)
     }
@@ -750,6 +825,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onLanguageLongPress() { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
 
     override fun onBackspaceSlide(words: Int) {
+        reconversion = null
         finishWord(false)
         if (words < 0) edit.deleteToLineStart() else repeat(words) { edit.deleteWord() }
         lastCorrection = null
@@ -763,6 +839,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private fun typeTextNow(text: String) {
+        reconversion = null
         lastEdit = SystemClock.uptimeMillis()
         // Another key after an automatic correction: the user did not take it back, so its letters are labelled for live calibration.
         commitLiveHold()
@@ -781,9 +858,19 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
         lastCorrection = null
         val layout = currentLayout()
-        if (japaneseOn() && page == Page.LETTERS && text.length == 1 && (text[0] in 'a'..'z' || text[0] in 'A'..'Z' || text[0] == 'ー')) {
+        val digit = text.length == 1 && text[0] in '0'..'9'
+        if (japaneseOn() && text.length == 1 && (digit ||
+                (page == Page.LETTERS && (text[0] in 'a'..'z' || text[0] in 'A'..'Z' || text[0] == 'ー')))) {
+            if (romajiInSync() && digit != romaji.isNumber()) {
+                // A digit must not discard an unfinished syllable or become part of its reading.
+                if (romaji.hasPending() && romaji.hiragana().last() in 'a'..'z') {
+                    commitJapanese(romaji.hiragana())
+                } else commitBestJapanese()
+                if (composing.isNotEmpty()) return
+            }
             typeRomaji(ic, text[0]); return
         }
+        anchor = null
         val isWord = suggestOn && page == Page.LETTERS &&
             (text.all { Text.isWordChar(it) } || (text.length == 1 && Text.isApostrophe(text[0]) && layout.joinApostrophe && composing.isNotEmpty()))
         if (isWord) {
@@ -812,17 +899,214 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     /** The layout in use writes rōmaji as kana, and the field is one for text (not a password, an address or a number). */
     private fun japaneseOn() = currentLayout().romaji && field == Field.TEXT
 
+    // One short-lived undo point, tied to the editor that accepted the complete conversion.
+    private class Reconversion(
+        val editor: android.view.inputmethod.InputConnection, val end: Int, val surface: String,
+        val buffer: RomajiBuffer, val personal: Boolean, val learned: Long?, val at: Long,
+        val previous: String?, val generation: Long
+    )
+    // Only a successful conversion can supply context. Never derive a key from arbitrary editor text.
+    private class Anchor(val editor: android.view.inputmethod.InputConnection, val end: Int,
+                         val surface: String, val generation: Long)
+    private var anchor: Anchor? = null
+    private var previousSurface: String? = null
+    private var contextGeneration = -1L
+
+    private fun clearJapaneseContext() {
+        anchor = null
+        previousSurface = null
+    }
+
+    private fun previousJapanese(): String? =
+        if (useJapaneseHistory() && contextGeneration == app.ja.history.generation) previousSurface else null
+
+    private fun beginJapaneseContext(ic: android.view.inputmethod.InputConnection) {
+        val last = anchor
+        clearJapaneseContext()
+        contextGeneration = app.ja.history.generation
+        if (last == null || !useJapaneseHistory() || hasSelection || last.editor !== ic ||
+            contextGeneration != last.generation) return
+        val cursor = edit.selection() ?: return
+        if (cursor.first == last.end && cursor.second == last.end &&
+            ic.getTextBeforeCursor(last.surface.length, 0)?.toString() == last.surface) {
+            previousSurface = last.surface
+        }
+    }
+
+    private var reconversion: Reconversion? = null
+    private val expireConversion = Runnable { reconversion = null }
+
+    private fun reopenJapanese(): Boolean {
+        val last = reconversion ?: return false
+        reconversion = null
+        val ic = currentInputConnection ?: return false
+        if (ic !== last.editor || !japaneseOn() || composing.isNotEmpty() ||
+            SystemClock.uptimeMillis() - last.at > 5000L || hasSelection) return false
+        val cursor = edit.selection() ?: return false
+        if (cursor.first != last.end || cursor.second != last.end ||
+            ic.getTextBeforeCursor(last.surface.length, 0)?.toString() != last.surface) return false
+
+        // Never delete first. If an editor rejects replacement, leave the committed text intact.
+        ic.beginBatchEdit()
+        try {
+            if (!ic.setComposingRegion(last.end - last.surface.length, last.end)) return false
+            val display = last.buffer.display()
+            if (!ic.setComposingText(display, 1)) {
+                ic.finishComposingText()
+                return true
+            }
+            romaji.copyFrom(last.buffer)
+            composing.append(display)
+            anchor = null
+            contextGeneration = last.generation
+            previousSurface = last.previous
+            japanesePersonal = last.personal && learningOn && prefs.learn && !privateNow()
+            if (japanesePersonal && last.learned != null) {
+                app.ja.undoChoice(last.learned, romaji.settled(), last.surface)
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
+        refreshContext()
+        updateSuggestions()
+        return true
+    }
+
+    private fun closeJapanesePanel(clear: Boolean = false) {
+        japanesePanel?.let { old ->
+            panelGeneration++
+            phraseEditor?.close()
+            phraseEditor = null
+            phraseButton?.setOnClickListener(null)
+            phraseButton?.visibility = View.GONE
+            frame?.removeView(old)
+            japanesePanel = null
+            if (panel == Panel.NONE) keyboard?.visibility = View.VISIBLE
+            japaneseExpand?.isSelected = false
+            japaneseExpand?.invalidate()
+            japaneseExpand?.contentDescription = getString(R.string.ja_expand_candidates)
+        }
+        if (clear) {
+            expandJapanese = null
+            japaneseExpand?.visibility = View.GONE
+        }
+    }
+
+    private fun openJapanesePanel(seq: Int, stripChoices: List<JaCandidate>) {
+        val keys = keyboard ?: return
+        val host = frame ?: return
+        val theme = colors ?: return
+        val editor = currentInputConnection ?: return
+        val personal = useJapaneseHistory()
+        val previous = previousJapanese()
+        val reading = romaji.settled()
+        if (japanesePanel != null || !prefs.moreSuggestions) return
+        val ticket = ++panelGeneration
+        fun valid() = ticket == panelGeneration && seq == suggestSeq && editor === currentInputConnection &&
+            panel == Panel.NONE && japaneseOn() && romajiInSync() && personal == useJapaneseHistory() && previous == previousJapanese()
+        if (!valid()) return
+        bar?.closeTools()
+        val view = JapaneseCandidatePanel(this, keys, theme) { item ->
+            if (valid() && phraseEditor == null) {
+                closeJapanesePanel()
+                onSlot(Slot(item.text, span = item.span, japaneseRequest = seq))
+            }
+        }
+        japanesePanel = view
+        view.append(stripChoices)
+        keys.visibility = View.INVISIBLE
+        host.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        japaneseExpand?.isSelected = true
+        japaneseExpand?.invalidate()
+        japaneseExpand?.contentDescription = getString(R.string.ja_close_candidates)
+        if (romaji.isNumber() || !prefs.japaneseConvert || reading.isEmpty() || !app.ja.isReady) return
+        val ja = app.ja
+        // A final n may be settled for preview only. Cancel must restore exactly what was typed.
+        val snapshot = RomajiBuffer().apply { copyFrom(romaji); settleN() }
+        val settled = snapshot.settled()
+        if (!snapshot.hasPending() && JaDictionary.encode(settled) != null &&
+            snapshot.syllableEnds().size >= 2) {
+            phraseButton?.apply {
+                visibility = View.VISIBLE
+                setOnClickListener {
+                    if (valid() && phraseEditor == null && japanesePanel === view) {
+                        val row = parent as LinearLayout
+                        val editorView = JapanesePhraseEditor(row, host, keys, theme, worker, main, ::valid,
+                            cancel = { closeJapanesePanel() },
+                            commit = { draft -> acceptJapaneseDraft(draft) })
+                        phraseEditor = editorView
+                        view.visibility = View.GONE
+                        editorView.open { ja.phrases(snapshot, personal, previous) }
+                    }
+                }
+            }
+        }
+        worker.execute {
+            if (ticket != panelGeneration || seq != suggestSeq) return@execute
+            val more = ja.convert(reading, JapaneseCandidatePanel.LIMIT, useHistory = personal, previous = previous) ?: return@execute
+            main.post {
+                if (valid() && japanesePanel === view && phraseEditor == null) {
+                    view.append(JapaneseCandidates.forBar(romaji, more, JapaneseCandidatePanel.LIMIT))
+                }
+            }
+        }
+    }
+
+    /** No intermediate choices reach the editor or history. Reuse the regular full-commit and undo path. */
+    private fun acceptJapaneseDraft(draft: JaPhrases) {
+        val ic = currentInputConnection ?: return
+        if (hasSelection || !romajiInSync() || draft.reading != romaji.hiragana()) return
+        val before = ic.getTextBeforeCursor(composing.length, 0)
+        if (before != null && before.toString() != composing.toString()) {
+            closeJapanesePanel()
+            return
+        }
+        val original = RomajiBuffer().also { it.copyFrom(romaji) }
+        romaji.settleN()
+        lastEdit = SystemClock.uptimeMillis()
+        commitJapanese(draft.sentence, draft.reading.length, reopen = true)
+        if (composing.isNotEmpty()) {
+            // A rejected commit leaves the draft open for retry.
+            romaji.copyFrom(original)
+            return
+        }
+        refreshContext()
+        updateShiftFromCursor()
+        updateSuggestions()
+    }
+
+    private fun resetJapanese() {
+        clearJapaneseContext()
+        closeJapanesePanel(clear = true)
+        reconversion = null
+        if (romaji.isEmpty && !japanesePersonal) return
+        suggestSeq++
+        japanesePersonal = false
+        romaji.clear()
+        bar?.clearImmediately()
+    }
+
+    private fun useJapaneseHistory() = japanesePersonal && learningOn && prefs.learn && !privateNow()
+
     private fun romajiInSync() = !romaji.isEmpty && romaji.display() == composing.toString()
 
     /** What the bar offers for what is being typed, the one that space writes first: converted by the dictionary if it is there and wanted, else as kana. */
     private fun japaneseCandidates(reading: String, limit: Int): List<JaCandidate> {
-        if (reading.isNotEmpty() && prefs.japaneseConvert) app.ja.convert(reading, limit)?.let { if (it.isNotEmpty()) return it }
+        if (reading.isNotEmpty() && prefs.japaneseConvert) app.ja.convert(reading, limit, useHistory = useJapaneseHistory(), previous = previousJapanese())?.let { if (it.isNotEmpty()) return it }
         return JapaneseCandidates.fallback(romaji)
     }
 
     private fun typeRomaji(ic: android.view.inputmethod.InputConnection, ch: Char) {
-        if (composing.isEmpty()) romaji.clear()
-        romaji.type(if (ch == 'ー') '-' else ch.lowercaseChar())
+        if (composing.isEmpty() || !romajiInSync()) {
+            if (composing.isNotEmpty()) {
+                ic.finishComposingText()
+                composing.clear()
+            }
+            romaji.clear()
+            japanesePersonal = learningOn && prefs.learn && !privateNow()
+            beginJapaneseContext(ic)
+        } else if (!useJapaneseHistory()) japanesePersonal = false
+        romaji.type(if (ch == 'ー') '-' else ch)
         composing.setLength(0); composing.append(romaji.display())
         tapped.clear(); latest = null
         ic.setComposingText(composing, 1)
@@ -836,55 +1120,100 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
      * that is 0, or that takes everything, writes the whole word; a shorter one leaves the rest of it, and the letters still waiting, to be
      * converted next. What was chosen is remembered, so that the next time it comes first.
      */
-    private fun commitJapanese(text: String, span: Int = 0) {
-        val ic = currentInputConnection
+    private fun commitJapanese(text: String, span: Int = 0, reopen: Boolean = false) {
+        val ic = currentInputConnection ?: return
         val reading = romaji.settled()
-        val partial = span in 1 until reading.length || (span == reading.length && span > 0 && romaji.hasPending())
-        if (span > 0 && text != reading.substring(0, minOf(span, reading.length))) app.ja.learn(reading.substring(0, minOf(span, reading.length)), text)
+        if (span != 0 && !romaji.isBoundary(span)) return
+        val partial = span > 0 && (span < reading.length || romaji.hasPending())
+        val remember = span > 0 && useJapaneseHistory() && text != reading.take(span) &&
+            (partial || text != romaji.katakana()) && !romaji.isNumber()
+        // A rejected edit must not change history or consume the remaining kana.
+        if (!ic.commitText(text, 1)) return
+        val previous = previousJapanese()
+        val learned = if (remember && useJapaneseHistory()) app.ja.learn(reading.take(span), text, previous) else null
+        val next = text.takeIf { learned != null && it.length <= 24 }
         latest = null; lastCorrection = null; autoSpace = false
         if (!partial) {
-            composing.setLength(0); romaji.clear()
-            ic?.commitText(text, 1)
+            val undo = if (reopen && text.isNotEmpty() && text != romaji.display() && text.length <= 256 &&
+                composing.length <= 256) {
+                edit.selection()?.takeIf { it.first == it.second && it.first >= text.length }?.let {
+                    Reconversion(ic, it.first, text, RomajiBuffer().also { b -> b.copyFrom(romaji) },
+                        useJapaneseHistory(), learned, SystemClock.uptimeMillis(), previous, app.ja.history.generation)
+                }
+            } else null
+            composing.setLength(0)
+            resetJapanese()
+            if (undo != null) {
+                if (next != null) anchor = Anchor(ic, undo.end, next, undo.generation)
+                reconversion = undo
+                main.removeCallbacks(expireConversion)
+                main.postDelayed(expireConversion, 5000L)
+            }
             meterWritten(text)
             return
         }
+        previousSurface = next
+        contextGeneration = app.ja.history.generation
         romaji.consume(span)
         composing.setLength(0); composing.append(romaji.display())
-        ic?.commitText(text, 1)
-        if (composing.isNotEmpty()) ic?.setComposingText(composing, 1)
+        if (composing.isNotEmpty() && !ic.setComposingText(composing, 1)) {
+            // The prefix was accepted but this editor rejected the new composing region.
+            // Try to preserve the suffix as plain kana instead of silently losing it.
+            if (ic.commitText(composing.toString(), 1)) {
+                composing.clear()
+                resetJapanese()
+            }
+        }
     }
 
     /** The conversion that space (and a punctuation mark) writes: the first the bar offers. */
-    private fun commitBestJapanese() {
+    private fun commitBestJapanese(reopen: Boolean = false) {
+        if (romaji.isNumber()) { commitJapanese(romaji.raw()); return }
+        val original = if (romaji.hasPending()) RomajiBuffer().also { it.copyFrom(romaji) } else null
         romaji.settleN()
         val c = japaneseCandidates(romaji.settled(), 1).firstOrNull()
-        if (c == null) commitJapanese(romaji.hiragana()) else commitJapanese(c.text, c.span)
+        if (c == null) commitJapanese(romaji.hiragana()) else commitJapanese(c.text, c.span, reopen)
+        // A rejected commit may have tentatively settled a trailing n.
+        if (original != null && composing.isNotEmpty() && !romajiInSync()) romaji.copyFrom(original)
     }
 
     private fun showJapanese(b: SuggestionBar) {
+        main.removeCallbacks(contextRefresh)
         val seq = ++suggestSeq
         latest = null
         if (composing.isEmpty() || !romajiInSync()) { b.setSlots(listOf(null, null, null)); return }
         // What is converted is the kana that are final; the letter still waiting for its syllable stays in the field as it is, after what is chosen.
         val reading = romaji.settled()
-        val show = { list: List<JaCandidate> ->
+        val personal = useJapaneseHistory()
+        val previous = previousJapanese()
+        fun current() = seq == suggestSeq && b === bar && japaneseOn() && romajiInSync() &&
+            reading == romaji.settled() && personal == useJapaneseHistory() && previous == previousJapanese()
+        val show = { candidates: List<JaCandidate> ->
+            val list = JapaneseCandidates.forBar(romaji, candidates, MAX_SLOTS)
+            if (prefs.moreSuggestions && list.isNotEmpty()) {
+                expandJapanese = { if (current()) openJapanesePanel(seq, list) }
+                japaneseExpand?.visibility = View.VISIBLE
+            }
             b.setSlots(
-                (0 until 3).map { i -> list.getOrNull(i)?.let { Slot(it.text, best = i == 0, span = it.span) } },
-                if (prefs.moreSuggestions) list.drop(3).map { Slot(it.text, span = it.span) } else emptyList(),
+                (0 until 3).map { i -> list.getOrNull(i)?.let { Slot(it.text, best = i == 0, span = it.span, japaneseRequest = seq) } },
+                if (prefs.moreSuggestions) list.drop(3).map { Slot(it.text, span = it.span, japaneseRequest = seq) } else emptyList(),
                 ranked = true,       // the conversions are in order from the left: the first is the one space takes
             )
         }
         val ja = app.ja
-        if (!prefs.japaneseConvert || reading.isEmpty()) { show(JapaneseCandidates.fallback(romaji)); return }
+        if (romaji.isNumber() || !prefs.japaneseConvert || reading.isEmpty()) { show(JapaneseCandidates.fallback(romaji)); return }
         if (!ja.isReady) {
             // The dictionary is being unpacked or read (the first time takes a moment): kana now, conversions as soon as it is there.
             show(JapaneseCandidates.fallback(romaji))
-            ja.start { main.post { updateSuggestions() } }
+            ja.start { main.post { if (current()) updateSuggestions() } }
+            // Loading may have completed between the readiness check and start().
+            if (ja.isReady && current()) updateSuggestions()
             return
         }
         worker.execute {
-            val list = ja.convert(reading, MAX_SLOTS) ?: emptyList()
-            main.post { if (seq == suggestSeq) show(list.ifEmpty { JapaneseCandidates.fallback(romaji) }) }
+            if (seq != suggestSeq) return@execute
+            val list = ja.convert(reading, MAX_SLOTS, useHistory = personal, previous = previous) ?: emptyList()
+            main.post { if (current()) show(list.ifEmpty { JapaneseCandidates.fallback(romaji) }) }
         }
     }
 
@@ -901,7 +1230,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val now = SystemClock.uptimeMillis()
         if (japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
             // Space writes the first thing the bar offers (the conversion, or the kana if there is none), and no space.
-            commitBestJapanese()
+            commitBestJapanese(reopen = true)
             lastSpaceTime = 0
             refreshContext(); updateSuggestions()
             return
@@ -954,6 +1283,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private fun backspace(repeat: Boolean) {
         lastEdit = SystemClock.uptimeMillis()
+        if (!repeat && reopenJapanese()) return
+        reconversion = null
         repeatCount = if (repeat) repeatCount + 1 else 0
         if (gifSearching) { if (gifQuery.isNotEmpty()) gifQuery.deleteCharAt(gifQuery.length - 1); showGifQuery(); return }
         if (emojiSearching) {
@@ -966,7 +1297,12 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             // Takes back what is on screen: the waiting letter, or else the last syllable.
             romaji.backspace()
             composing.setLength(0); composing.append(romaji.display())
-            if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
+            if (composing.isEmpty()) {
+                ic.commitText("", 1)
+                clearJapaneseContext()
+                japanesePersonal = false
+                bar?.clearImmediately()
+            } else ic.setComposingText(composing, 1)
             updateSuggestions()
             return
         }
@@ -1177,6 +1513,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private fun capitalise(w: String) = if (shift != 0) w.replaceFirstChar { it.titlecase(currentLayout().locale) } else w
 
     private fun updateSuggestions() {
+        // Keep the strip width stable between keystrokes, even if a lookup takes a few frames.
+        expandJapanese = null
+        closeJapanesePanel(clear = romaji.isEmpty || !romajiInSync() || !prefs.moreSuggestions ||
+            panel != Panel.NONE || !japaneseOn())
         val b = bar ?: return
         val eng = engine
         if (gifSearching || emojiSearching) return
@@ -1375,13 +1715,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     override fun onSlot(slot: Slot) {
+        if (phraseEditor != null) return
+        if (slot.japaneseRequest != null &&
+            (slot.japaneseRequest != suggestSeq || !japaneseOn() || !romajiInSync())) return
         endVoiceText()
         val ic = currentInputConnection ?: return
-        if (!slot.emoji && japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
-            commitJapanese(slot.text, slot.span)
+        if (slot.japaneseRequest != null) {
+            commitJapanese(slot.text, slot.span, reopen = true)
             refreshContext(); updateShiftFromCursor(); updateSuggestions()
             return
         }
+        // A previous language's word may still be visible during an asynchronous lookup.
+        if (japaneseOn() && romajiInSync() && !slot.emoji) return
         if (slot.undo) { backspace(false); return }
         if (slot.otp) { ic.commitText(slot.text, 1); latest = null; refreshContext(); updateSuggestions(); return }
         if (slot.translated) { applyLiveTranslation(slot.text); return }
@@ -1438,7 +1783,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     /** Held on a suggestion: the word typed is added to the dictionary; any other is forgotten if the keyboard had learned it. */
     override fun onSlotLong(slot: Slot) {
-        if (slot.emoji || slot.otp || slot.undo || slot.translated || slot.phrase) return
+        if (slot.japaneseRequest != null || slot.emoji || slot.otp || slot.undo || slot.translated || slot.phrase) return
         val word = (slot.replaces ?: slot.text).lowercase()
         val engines = cachedEngines().ifEmpty { listOfNotNull(engine) }
         if (slot.literal) {
@@ -1564,6 +1909,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     override fun onTool(tool: Tool) {
+        closeJapanesePanel()
         when (tool) {
             Tool.CLIPBOARD -> { finishWord(false); showPanel(Panel.CLIPBOARD) }
             Tool.GIF -> { finishWord(false); showPanel(Panel.GIF) }
@@ -1595,6 +1941,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private fun showPanel(p: Panel) {
+        closeJapanesePanel(clear = true)
+        reconversion = null
         ensurePanel(p)
         exitMini()
         exitEmojiSearch()
@@ -1863,6 +2211,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     // Hardware keyboards: Ctrl+Z / Y / A / X / C / V and Ctrl+Space (next language) while the keyboard is the active input method.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && japanesePanel != null) {
+            closeJapanesePanel()
+            return true
+        }
         if (event.isCtrlPressed && !event.isAltPressed) {
             when (keyCode) {
                 KeyEvent.KEYCODE_Z -> { if (event.isShiftPressed) edit.redo() else edit.undo(); return true }

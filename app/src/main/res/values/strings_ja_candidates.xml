@@ -1,0 +1,13 @@
+<resources>
+    <string name="ja_expand_candidates">Show all Japanese candidates</string>
+    <string name="ja_close_candidates">Return to Japanese keyboard</string>
+    <string name="ja_phrase_mode">文節</string>
+    <string name="ja_edit_phrases">Edit Japanese phrases</string>
+    <string name="ja_shorten">Shorten selected phrase</string>
+    <string name="ja_extend">Extend selected phrase</string>
+    <string name="ja_cancel_phrases">取消</string>
+    <string name="ja_confirm_phrases">確定</string>
+    <string name="ja_cancel_description">Cancel phrase edits</string>
+    <string name="ja_confirm_description">Commit Japanese sentence</string>
+    <string name="ja_phrase_loading">…</string>
+</resources>

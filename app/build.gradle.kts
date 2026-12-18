@@ -196,6 +196,10 @@ val prepareRobolectricSdk =
     }
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    // Bound memory retained across Robolectric classes without running several 2 GiB workers at once.
+    maxParallelForks = 1
+    forkEvery = 12L
+
     dependsOn(prepareRobolectricSdk)
 
     systemProperty("robolectric.offline", "true")

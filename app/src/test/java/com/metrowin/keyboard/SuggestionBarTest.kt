@@ -263,4 +263,19 @@ class SuggestionBarTest {
         tap(width / 2f)
         assertEquals("due", picked.last().text)
     }
+
+    @Test fun japaneseCandidateChangingUnderFingerRequiresANewTap() {
+        fun show(request: Int) = bar.setSlots(
+            listOf(Slot("感じ", japaneseRequest = request), Slot("漢字", japaneseRequest = request),
+                Slot("かんじ", japaneseRequest = request)), ranked = true)
+        show(1)
+        val x = stripLeft + stripWidth / 6f
+        val t = SystemClock.uptimeMillis()
+        send(MotionEvent.ACTION_DOWN, x, t)
+        show(2)
+        send(MotionEvent.ACTION_UP, x, t)
+        assertTrue(picked.isEmpty())
+        tap(x)
+        assertEquals(2, picked.single().japaneseRequest)
+    }
 }

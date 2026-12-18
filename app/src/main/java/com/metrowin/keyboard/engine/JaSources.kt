@@ -159,29 +159,75 @@ object JaFormats {
  * two taps takes none the next time. The oldest choices are forgotten beyond [CAPACITY].
  */
 class JaHistory : JaTextWords() {
-    private class Choice(val reading: String, val surface: String, var count: Int)
-
-    private val choices = LinkedHashMap<String, Choice>(256, 0.75f, true)     // least recently used first
-
-    val isEmpty get() = choices.isEmpty()
-
-    @Synchronized
-    fun record(reading: String, surface: String) {
-        if (reading.isEmpty() || surface.isEmpty() || surface == reading || reading.length > MAX_READING) return
-        val key = reading + "\t" + surface
-        val c = choices[key]
-        if (c != null) c.count++ else choices[key] = Choice(reading, surface, 1)
-        refresh(reading)
-        while (choices.size > CAPACITY) {
-            val oldest = choices.entries.iterator().next()
-            val gone = oldest.value.reading
-            choices.remove(oldest.key)
-            refresh(gone)
+    private class Choice(val reading: String, val surface: String, val count: Int,
+                         val contexts: Map<String, Int> = emptyMap()) {
+        val key get() = reading + "\t" + surface
+        fun increment(previous: String?): Choice {
+            val next = if (previous == null || !valid(previous, MAX_CONTEXT)) contexts else {
+                val recent = LinkedHashMap(contexts)
+                recent[previous] = ((recent.remove(previous) ?: 0) + 1).coerceAtMost(MAX_COUNT)
+                if (recent.size > CONTEXTS) recent.remove(recent.keys.first())
+                recent
+            }
+            return Choice(reading, surface, (count + 1).coerceAtMost(MAX_COUNT), next)
         }
     }
 
+    // Reading history must not change its eviction order. Only confirmed writes move a choice.
+    private val choices = LinkedHashMap<String, Choice>()
+    private class Undo(val key: String, val old: Choice?, val evicted: Choice?, val index: Int)
+    private var undo: Undo? = null
+    private var revision = 0L
+    @Volatile internal var generation = 0L
+        private set
+    val isEmpty get() = choices.isEmpty()
+
     @Synchronized
-    fun clear() { choices.clear(); rebuild() }
+    internal fun undoChoice(token: Long, reading: String, surface: String): Boolean {
+        val last = undo ?: return false
+        if (token != revision || last.key != reading + "\t" + surface) return false
+        choices.remove(last.key)
+        val restore = last.old ?: last.evicted
+        if (restore != null) {
+            val tail = choices.values.drop(last.index)
+            choices[restore.key] = restore
+            for (c in tail) { choices.remove(c.key); choices[c.key] = c }
+            if (restore.reading != reading) refresh(restore.reading)
+        }
+        undo = null
+        revision++
+        refresh(reading)
+        return true
+    }
+
+    @Synchronized
+    fun record(reading: String, surface: String, previous: String? = null): Long? {
+        if (!valid(reading, MAX_READING) || !valid(surface, 256) || surface == reading) return null
+        val key = reading + "\t" + surface
+        val index = if (key in choices) choices.keys.indexOf(key) else 0
+        val old = choices.remove(key)
+        val gone = if (choices.size >= CAPACITY) choices.remove(choices.keys.first()) else null
+        choices[key] = (old ?: Choice(reading, surface, 0)).increment(previous)
+        undo = Undo(key, old, gone, index)
+        if (gone != null && gone.reading != reading) refresh(gone.reading)
+        refresh(reading)
+        return ++revision
+    }
+
+    @Synchronized
+    fun clear() { generation++; revision++; undo = null; choices.clear(); rebuild() }
+
+    // Rank before truncating the homophone list, including choices below the usual strip cutoff.
+    @Synchronized
+    internal fun findAfter(previous: String, reading: String, end: Int, limit: Int, out: JaSink): Boolean {
+        val kana = reading.substring(0, end)
+        val words = wordsOf(kana) ?: return end < maxLength
+        words.map { w ->
+            val hits = choices[kana + "\t" + w.surface]?.contexts?.get(previous) ?: 0
+            if (hits == 0) w else JaWord(w.surface, w.lid, w.rid, w.cost - 2200 - 400 * minOf(hits, 5))
+        }.sortedBy { it.cost }.take(limit).forEach { out.add(it.surface, it.lid, it.rid, it.cost) }
+        return end < maxLength
+    }
 
     /** The words of one reading, made again from what was chosen for it. */
     private fun refresh(reading: String) {
@@ -198,15 +244,32 @@ class JaHistory : JaTextWords() {
     }
 
     @Synchronized
-    fun serialize(): String = choices.values.joinToString("\n") { "${it.reading}\t${it.surface}\t${it.count}" }
+    fun serialize(): String = choices.values.joinToString("\n") { c ->
+        buildString {
+            append(c.key).append('\t').append(c.count)
+            for ((previous, hits) in c.contexts) append('\t').append(previous).append('\t').append(hits)
+        }
+    }
 
+    /** The first three columns stay compatible with existing backups. */
     @Synchronized
     fun load(text: String) {
+        generation++
+        revision++
+        undo = null
         choices.clear()
         for (line in text.lineSequence()) {
             val p = line.split('\t')
-            val n = p.getOrNull(2)?.toIntOrNull() ?: continue
-            if (p[0].isNotEmpty() && p[1].isNotEmpty()) choices[p[0] + "\t" + p[1]] = Choice(p[0], p[1], n)
+            val n = p.getOrNull(2)?.toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(MAX_COUNT) ?: continue
+            if (!valid(p[0], MAX_READING) || !valid(p[1], 256) || p[0] == p[1]) continue
+            val contexts = linkedMapOf<String, Int>()
+            for (i in 3 until minOf(p.lastIndex, 3 + 2 * CONTEXTS) step 2) {
+                val hits = p[i + 1].toIntOrNull() ?: continue
+                if (valid(p[i], MAX_CONTEXT) && hits > 0) contexts[p[i]] = minOf(hits, n)
+            }
+            val choice = Choice(p[0], p[1], n, contexts)
+            choices[choice.key] = choice
+            if (choices.size > CAPACITY) choices.remove(choices.keys.first())
         }
         rebuild()
     }
@@ -215,6 +278,10 @@ class JaHistory : JaTextWords() {
     override fun find(reading: String, codes: ByteArray, from: Int, to: Int, limit: Int, out: JaSink): Boolean = super.find(reading, codes, from, to, limit, out)
 
     private companion object {
+        fun valid(s: String, max: Int) = s.length in 1..max && s.none { it.isISOControl() }
+        const val MAX_COUNT = 1000000
+        const val CONTEXTS = 8
+        const val MAX_CONTEXT = 24
         const val CAPACITY = 5000
         const val MAX_READING = 40
         const val GENERIC = JaDictionary.GENERIC
