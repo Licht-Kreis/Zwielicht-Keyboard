@@ -154,6 +154,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var editPanel: com.metrowin.keyboard.ui.EditPanel? = null
     private var actionRow: com.metrowin.keyboard.ui.ActionRow? = null
     private var hasSelection = false
+    private var stickStart = -1
+    private var stickEnd = -1
     // Avoid animating the toolbar while Android is showing or hiding the IME window itself.
     private var actionRowAnimationReadyAt = 0L
     private var pkg: String? = null
@@ -347,6 +349,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        keyboard?.cancelStickGesture()
+        bar?.setCursorCompassActive(false)
+        stickStart = attribute?.initialSelStart ?: -1
+        stickEnd = attribute?.initialSelEnd ?: -1
         actionRowAnimationReadyAt = SystemClock.uptimeMillis() + ACTION_ROW_IME_TRANSITION_GUARD_MS
         if (!restarting) hasSelection = false
         resetJapanese()
@@ -382,6 +388,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         actionRowAnimationReadyAt = Long.MAX_VALUE
         actionRow?.setShown(false, animate = false)
         cancelTurnstile()
+        keyboard?.cancelStickGesture()
+        bar?.setCursorCompassActive(false)
         super.onFinishInputView(finishingInput)
         AdaptiveColor.keyboardShown = false
         finishComposingQuietly()
@@ -408,6 +416,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         reconversion?.let {
             if (newSelStart != it.end || newSelEnd != it.end) reconversion = null
         }
+        stickStart = newSelStart
+        stickEnd = newSelEnd
+        reportStickRange()
         hasSelection = newSelStart >= 0 && newSelEnd >= 0 && newSelStart != newSelEnd
         updateActionRow()
         // Updates that were sent before our own last edit arrive late: they must not end the word being typed.
@@ -574,6 +585,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         applyTouchModel(kb, land); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
         kb.setStick(prefs.stick, prefs.stickSide == "right", if (prefs.stickSync) 0 else prefs.stickColor)
         kb.setCursorCompassEnabled(prefs.cursorCompass)
+        bar?.setCompassStyle(if (prefs.stickSync) 0 else prefs.stickColor, prefs.highContrast)
         bar?.setCursorCompassEnabled(prefs.cursorCompass)
         kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT && !currentLayout().romaji, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
         bar?.setFade(prefs.suggestFade); bar?.setQuickTool(Tool.quickFrom(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.quickFrom(prefs.quickTool) == Tool.CLIPBOARD)
@@ -806,9 +818,33 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         reconversion = null
         if (on) finishWord(false)
         bar?.setCursorCompassActive(on)
+        if (on) reportStickRange()
+    }
+
+    private fun reportStickRange() {
+        val strip = bar ?: return
+        if (!strip.trackingCursor) return
+        if (field == Field.PASSWORD || privateNow()) strip.reportCursorRange(-1, -1)
+        else strip.reportCursorRange(stickStart, stickEnd)
+    }
+
+    override fun onStickSelection(on: Boolean) {
+        bar?.setCursorSelecting(on)
+        if (on) reportStickRange()
+    }
+
+    override fun onStickPull(nx: Float, ny: Float) {
+        bar?.pullCursorCompass(nx, ny)
+    }
+
+    override fun onStickAction(dx: Int, dy: Int, select: Boolean) {
+        reconversion = null
+        finishWord(false)
+        onStickMove(dx, dy, select)
     }
 
     override fun onStickMove(dx: Int, dy: Int, select: Boolean) {
+        bar?.setCursorSelecting(select)
         bar?.moveCursorCompass(dx, dy)
         fun key(code: Int) { if (select) sendCombo(code, KeyEvent.META_SHIFT_ON) else sendDownUpKeyEvents(code) }
         if (dx != 0) repeat(kotlin.math.abs(dx)) { key(if (dx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT) }

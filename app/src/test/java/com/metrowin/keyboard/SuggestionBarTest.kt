@@ -278,4 +278,57 @@ class SuggestionBarTest {
         tap(x)
         assertEquals(2, picked.single().japaneseRequest)
     }
+
+    @Test fun compassPullAndStepCountersAreIndependentAcrossHolds() {
+        bar.setCursorCompassEnabled(true)
+        bar.setCursorCompassActive(true)
+        bar.pullCursorCompass(0.5f, -0.5f)
+        assertEquals(45f, bar.cursorCompassNeedleAngleForTest(), 0.001f)
+        assertArrayEquals(intArrayOf(0, 0), bar.cursorCompassValuesForTest())
+        bar.moveCursorCompass(-3, 0)
+        bar.pullCursorCompass(0f, 0f)
+        assertEquals(45f, bar.cursorCompassNeedleAngleForTest(), 0.001f)
+        assertArrayEquals(intArrayOf(-3, 0), bar.cursorCompassValuesForTest())
+        bar.setCursorCompassActive(false)
+        bar.pullCursorCompass(-1f, 0f)
+        assertEquals(45f, bar.cursorCompassNeedleAngleForTest(), 0.001f)
+        bar.setCursorCompassActive(true)
+        assertEquals(0f, bar.cursorCompassNeedleAngleForTest(), 0f)
+        assertArrayEquals(intArrayOf(0, 0), bar.cursorCompassValuesForTest())
+        bar.setCursorCompassActive(false)
+    }
+
+    @Test fun selectionFeedbackUsesReportedRangesAndRestoresBearingMode() {
+        bar.setCursorCompassEnabled(true)
+        bar.setCursorCompassActive(true)
+        bar.setCursorSelecting(true)
+        assertEquals("SEL", bar.selectionLabelForTest())
+        bar.reportCursorRange(19, 7)
+        bar.moveCursorCompass(-1, 0)
+        assertEquals("SEL 12", bar.selectionLabelForTest())
+        bar.setCursorSelecting(false)
+        assertEquals("", bar.selectionLabelForTest())
+        bar.setCursorSelecting(true)
+        bar.setCursorCompassActive(false)
+        bar.reportCursorRange(0, 42)
+        bar.setCursorCompassActive(true)
+        assertEquals("", bar.selectionLabelForTest())
+        bar.setCursorSelecting(true)
+        assertEquals("SEL", bar.selectionLabelForTest())
+        bar.setCursorCompassActive(false)
+    }
+
+    @Test fun releasingTheCompassCancelsPendingAccessibilityUpdates() {
+        bar.setCursorCompassEnabled(true)
+        bar.setCursorCompassActive(true)
+        bar.moveCursorCompass(8, -1)
+        bar.setCursorSelecting(true)
+        bar.reportCursorRange(4, 9)
+        idle()
+        assertEquals(bar.context.getString(R.string.compass_count, 5), bar.contentDescription)
+        bar.reportCursorRange(4, 12)
+        bar.setCursorCompassActive(false)
+        idle()
+        assertNull(bar.contentDescription)
+    }
 }

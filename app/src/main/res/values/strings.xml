@@ -560,7 +560,7 @@
     <string name="pref_stick_title">Precision pointing stick</string>
     <string name="pref_stick_summary">A small dot where Shift, Z, ?123 and the next key meet. Put your thumb on it and pull in any direction to move the cursor up, down, left or right: the farther you pull, the faster it goes and the harder it vibrates. While it is on, the space bar no longer moves the cursor.</string>
     <string name="pref_cursor_compass_title">Cursor compass</string>
-    <string name="pref_cursor_compass_summary">While you hold the precision pointing stick, replace suggestions with a Metro-style compass showing relative cursor steps. Each hold starts at X +000 / Y +000; positive X is right and positive Y is down. The keys are gently dimmed. Off by default.</string>
+    <string name="pref_cursor_compass_summary">Hold the precision pointing stick to show the compass and dim the keys. Pull farther to expand the speed rail. Hold a second finger on the keyboard to select text. Off by default.</string>
     <string name="pref_stick_side_title">Stick position</string>
     <string name="pref_stick_sync_title">Same colour as the accent</string>
     <string name="pref_stick_sync_summary">Turn off to give the stick a colour of its own</string>

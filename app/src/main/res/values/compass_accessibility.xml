@@ -1,0 +1,22 @@
+<resources>
+    <string name="compass_cursor">Cursor movement</string>
+    <string name="compass_select">Selecting text</string>
+    <string name="compass_count">Selecting, %1$d selected</string>
+    <string name="compass_steps">Cursor steps, horizontal %1$d, vertical %2$d</string>
+    <item type="id" name="compass_move_left" />
+    <string name="compass_move_left">Move cursor left</string>
+    <item type="id" name="compass_move_right" />
+    <string name="compass_move_right">Move cursor right</string>
+    <item type="id" name="compass_move_up" />
+    <string name="compass_move_up">Move cursor up</string>
+    <item type="id" name="compass_move_down" />
+    <string name="compass_move_down">Move cursor down</string>
+    <item type="id" name="compass_select_left" />
+    <string name="compass_select_left">Extend selection left</string>
+    <item type="id" name="compass_select_right" />
+    <string name="compass_select_right">Extend selection right</string>
+    <item type="id" name="compass_select_up" />
+    <string name="compass_select_up">Extend selection up</string>
+    <item type="id" name="compass_select_down" />
+    <string name="compass_select_down">Extend selection down</string>
+</resources>

@@ -26,6 +26,8 @@ internal class PointerStick(private val view: View, private val host: Host) {
     interface Host {
         /** The cursor is to move by [dx] characters (right is positive) and [dy] lines (down is positive). */
         fun stickMoved(dx: Int, dy: Int)
+        /** Visual pull in pad radii, before cursor axis locking and step quantisation. */
+        fun stickPull(nx: Float, ny: Float) {}
         /** A pulse of vibration of [strength] (0..1) lasting [ms]. */
         fun stickPulse(strength: Float, ms: Int)
         /** The thumb took hold of the stick, or let it go. */
@@ -94,6 +96,12 @@ internal class PointerStick(private val view: View, private val host: Host) {
         touchR = StickGeometry.touchRadius(dotR, density)
     }
 
+    fun accessibilityBounds(): android.graphics.Rect {
+        val radius = maxOf(touchR, dp(24f))
+        return android.graphics.Rect((cx - radius).toInt().coerceAtLeast(0), (cy - radius).toInt().coerceAtLeast(0),
+            (cx + radius).toInt().coerceAtMost(view.width), (cy + radius).toInt().coerceAtMost(view.height))
+    }
+
     fun contains(x: Float, y: Float) = present && hypot(x - cx, y - cy) <= touchR
 
     // --- touch -----------------------------------------------------------------------------------------------------------
@@ -106,14 +114,17 @@ internal class PointerStick(private val view: View, private val host: Host) {
         host.stickEngaged(true)
         host.stickPulse(0.22f, 8)      // a soft tick: the stick has been taken
         backAnim?.cancel(); backAnim = null
+        knobX = 0f; knobY = 0f
         animateEngage(1f)
-        startLoop()
         return true
     }
 
     fun move(pointer: Int, x: Float, y: Float): Boolean {
         if (pointer != id) return false
+        if (x - downX == pullX && y - downY == pullY) return true
         pullX = x - downX; pullY = y - downY
+        startLoop()
+        host.stickPull(pullX / maxPull, pullY / maxPull)
         return true
     }
 
@@ -127,6 +138,8 @@ internal class PointerStick(private val view: View, private val host: Host) {
     fun cancel() { if (id >= 0) release() else { engageAnim?.cancel(); backAnim?.cancel(); engage = 0f; knobX = 0f; knobY = 0f } }
 
     private fun release() {
+        if (looping) view.removeCallbacks(frame)
+        looping = false
         id = -1
         host.stickEngaged(false)
         // The pad closes after a moment, and the knob springs back to the middle a little faster than that, with a small overshoot.
@@ -159,8 +172,7 @@ internal class PointerStick(private val view: View, private val host: Host) {
             val now = SystemClock.elapsedRealtimeNanos()
             val dt = ((now - lastFrame) / 1e9f).coerceIn(0f, 0.05f)
             lastFrame = now
-            step(dt)
-            view.postOnAnimation(this)
+            if (step(dt) && id >= 0) view.postOnAnimation(this) else looping = false
         }
     }
 
@@ -170,7 +182,7 @@ internal class PointerStick(private val view: View, private val host: Host) {
         view.postOnAnimation(frame)
     }
 
-    private fun step(dt: Float) {
+    private fun step(dt: Float): Boolean {
         var nx = (pullX / maxPull); var ny = (pullY / maxPull)
         val len = hypot(nx, ny)
         if (len > 1f) { nx /= len; ny /= len }
@@ -185,9 +197,15 @@ internal class PointerStick(private val view: View, private val host: Host) {
             sincePulse = 0f
         }
         // The knob follows the thumb with a little smoothing, so it glides instead of jumping from one touch event to the next.
+        if (nx == knobX && ny == knobY) return l > StickMath.DEAD
         val k = 1f - exp(-dt * 30f)
-        knobX += (nx - knobX) * k; knobY += (ny - knobY) * k
+        if (kotlin.math.abs(nx - knobX) < 0.001f && kotlin.math.abs(ny - knobY) < 0.001f) {
+            knobX = nx; knobY = ny
+        } else {
+            knobX += (nx - knobX) * k; knobY += (ny - knobY) * k
+        }
         invalidateArea()
+        return l > StickMath.DEAD || nx != knobX || ny != knobY
     }
 
     // --- drawing ---------------------------------------------------------------------------------------------------------
@@ -254,5 +272,10 @@ internal class PointerStick(private val view: View, private val host: Host) {
         arrow.close()
     }
 
-    fun detach() { engageAnim?.cancel(); backAnim?.cancel(); id = -1; looping = false; engage = 0f; knobX = 0f; knobY = 0f }
+    fun detach() {
+        view.removeCallbacks(frame)
+        if (id >= 0) host.stickEngaged(false)
+        engageAnim?.cancel(); backAnim?.cancel()
+        id = -1; looping = false; engage = 0f; knobX = 0f; knobY = 0f
+    }
 }

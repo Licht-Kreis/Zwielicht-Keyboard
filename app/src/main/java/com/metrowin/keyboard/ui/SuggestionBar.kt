@@ -1,15 +1,13 @@
 package com.metrowin.keyboard.ui
 
 import android.animation.Animator
+import com.metrowin.keyboard.R
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Shader
-import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
@@ -22,7 +20,6 @@ import com.metrowin.keyboard.theme.ColorMath
 import com.metrowin.keyboard.theme.KeyboardColors
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -126,21 +123,45 @@ class SuggestionBar(context: Context) : View(context) {
     // The compass is a scrolling heading tape. Animations are finite: no per-frame loop runs while the stick is held.
     private var compassTransition = 0f
     private var compassTransitionAnim: ValueAnimator? = null
-    private var compassDisplayedX = 0f
-    private var compassDisplayedY = 0f
-    private var compassCoordinatesAnim: ValueAnimator? = null
-    private var compassNeedleAngle = 0f
-    private var compassNeedleAnim: ValueAnimator? = null
-    private var compassPulse = 0f
-    private var compassPulseAnim: ValueAnimator? = null
-    private var compassGradient: LinearGradient? = null
-    private var compassGradientWidth = -1
-    private var compassGradientHeight = -1
-    private var compassGradientAccent = 0
-    private val compassBackground = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val compassPanel = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val compassText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val compassGuide = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private var compassColor = 0
+    private var compassContrast = false
+
+    internal fun setCompassStyle(customColor: Int, highContrast: Boolean) {
+        if (customColor == compassColor && highContrast == compassContrast) return
+        compassColor = customColor
+        compassContrast = highContrast
+        if (trackingCursor) invalidate()
+    }
+
+    private val compass = CompassMotion()
+    private val selectionFeedback = CompassSelection()
+    internal val trackingCursor get() = cursorCompassActive && cursorCompassEnabled
+
+    internal fun setCursorSelecting(on: Boolean) {
+        if (!trackingCursor || selectionFeedback.selecting == on) return
+        selectionFeedback.mode(on)
+        updateCompassDescription()
+        invalidate()
+    }
+
+    internal fun reportCursorRange(start: Int, end: Int) {
+        if (!trackingCursor || selectionFeedback.matches(start, end)) return
+        val moved = selectionFeedback.report(start, end)
+        if (selectionFeedback.selecting) queueCompassDescription()
+        if (moved) compass.confirm(SystemClock.elapsedRealtimeNanos())
+        renderCompassMotion()
+    }
+    internal fun selectionLabelForTest() = selectionFeedback.label
+    private val compassHud by lazy(LazyThreadSafetyMode.NONE) { CompassHud() }
+    private var compassFramePosted = false
+    private val compassFrame = object : Runnable {
+        override fun run() {
+            compassFramePosted = false
+            if (!cursorCompassActive || !isAttachedToWindow) return
+            compass.advance(SystemClock.elapsedRealtimeNanos())
+            renderCompassMotion()
+        }
+    }
     // The tool the quick button already offers is not repeated in the toolbox, nor the microphone when it has its own place.
     private val tools get() = Tool.entries.filter { it != quick && !(micButton && it == Tool.MIC) }
 
@@ -265,11 +286,10 @@ class SuggestionBar(context: Context) : View(context) {
         endFade(); stopVoiceAnim(); stopStrip()
         introAnim?.let { introAnim = null; it.cancel() }; intro = 1f
         compassTransitionAnim?.let { compassTransitionAnim = null; it.cancel() }
-        compassCoordinatesAnim?.let { compassCoordinatesAnim = null; it.cancel() }
-        compassNeedleAnim?.let { compassNeedleAnim = null; it.cancel() }
-        compassPulseAnim?.let { compassPulseAnim = null; it.cancel() }
-        compassTransition = if (cursorCompassEnabled && cursorCompassActive) 1f else 0f
-        compassPulse = 0f
+        stopCompassMotion()
+        if (cursorCompassActive) clearCompassDescription()
+        cursorCompassActive = false
+        compassTransition = 0f
         super.onDetachedFromWindow()
     }
 
@@ -289,8 +309,9 @@ class SuggestionBar(context: Context) : View(context) {
         if (cursorCompassEnabled == on) return
         cursorCompassEnabled = on
         if (!on) {
+            stopCompassMotion()
             cursorCompassActive = false
-            contentDescription = null
+            clearCompassDescription()
             animateCompassTransition(0f)
         }
         invalidate()
@@ -303,9 +324,8 @@ class SuggestionBar(context: Context) : View(context) {
         cursorCompassActive = on
         if (on) {
             cursorX = 0; cursorY = 0
-            compassDisplayedX = 0f; compassDisplayedY = 0f
-            compassNeedleAngle = 0f
-            animateCompassNeedle(0f, 0f)
+            compass.reset()
+            selectionFeedback.reset()
             // A gesture already in progress must not complete against the now-hidden suggestion bar.
             if (fingerDown) {
                 ignoreTouchesUntilUp = true
@@ -316,7 +336,8 @@ class SuggestionBar(context: Context) : View(context) {
             updateCompassDescription()
             animateCompassTransition(1f)
         } else {
-            contentDescription = null
+            stopCompassMotion()
+            clearCompassDescription()
             animateCompassTransition(0f)
         }
         invalidate()
@@ -324,7 +345,7 @@ class SuggestionBar(context: Context) : View(context) {
 
     private fun animateCompassTransition(target: Float) {
         compassTransitionAnim?.let { compassTransitionAnim = null; it.cancel() }
-        if (!isAttachedToWindow) {
+        if (!isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || compassTransition == target) {
             compassTransition = target
             invalidate()
             return
@@ -346,79 +367,26 @@ class SuggestionBar(context: Context) : View(context) {
         animator.start()
     }
 
-    private fun animateCompassNeedle(dx: Float, dy: Float) {
-        val target = if (dx == 0f && dy == 0f) 0f else Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
-        compassNeedleAnim?.let { compassNeedleAnim = null; it.cancel() }
-        var delta = (target - compassNeedleAngle) % 360f
-        if (delta > 180f) delta -= 360f
-        if (delta < -180f) delta += 360f
-        val start = compassNeedleAngle
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = COMPASS_NEEDLE_MS
-            interpolator = DecelerateInterpolator(1.8f)
-            addUpdateListener {
-                compassNeedleAngle = start + delta * (it.animatedValue as Float)
-                invalidate()
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (compassNeedleAnim !== animation) return
-                    compassNeedleAnim = null
-                    compassNeedleAngle = start + delta
-                    invalidate()
-                }
-            })
-        }
-        compassNeedleAnim = animator
-        animator.start()
+    private fun stopCompassMotion() {
+        if (compassFramePosted) removeCallbacks(compassFrame)
+        compassFramePosted = false
+        compass.finish()
     }
 
-    private fun animateCompassCoordinates() {
-        compassCoordinatesAnim?.let { compassCoordinatesAnim = null; it.cancel() }
-        val fromX = compassDisplayedX
-        val fromY = compassDisplayedY
-        val toX = cursorX.toFloat()
-        val toY = cursorY.toFloat()
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = COMPASS_COORDINATES_MS
-            interpolator = DecelerateInterpolator(1.5f)
-            addUpdateListener {
-                val p = it.animatedValue as Float
-                compassDisplayedX = fromX + (toX - fromX) * p
-                compassDisplayedY = fromY + (toY - fromY) * p
-                invalidate()
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (compassCoordinatesAnim !== animation) return
-                    compassCoordinatesAnim = null
-                    compassDisplayedX = toX
-                    compassDisplayedY = toY
-                    invalidate()
-                }
-            })
+    private fun renderCompassMotion() {
+        if (!isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) {
+            stopCompassMotion()
+        } else if (compass.moving && !compassFramePosted) {
+            compassFramePosted = true
+            postOnAnimation(compassFrame)
         }
-        compassCoordinatesAnim = animator
-        animator.start()
+        invalidate()
     }
 
-    private fun pulseCompass() {
-        compassPulseAnim?.let { compassPulseAnim = null; it.cancel() }
-        val animator = ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = COMPASS_PULSE_MS
-            interpolator = DecelerateInterpolator(2f)
-            addUpdateListener { compassPulse = it.animatedValue as Float; invalidate() }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (compassPulseAnim !== animation) return
-                    compassPulseAnim = null
-                    compassPulse = 0f
-                    invalidate()
-                }
-            })
-        }
-        compassPulseAnim = animator
-        animator.start()
+    fun pullCursorCompass(nx: Float, ny: Float) {
+        if (!cursorCompassEnabled || !cursorCompassActive) return
+        compass.pull(nx, ny, SystemClock.elapsedRealtimeNanos())
+        renderCompassMotion()
     }
 
     /** Adds the actual cursor steps emitted by the pointing stick, not raw finger displacement. */
@@ -426,26 +394,44 @@ class SuggestionBar(context: Context) : View(context) {
         if (!cursorCompassEnabled || !cursorCompassActive || (dx == 0 && dy == 0)) return
         cursorX = (cursorX.toLong() + dx).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         cursorY = (cursorY.toLong() + dy).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
-        updateCompassDescription()
-        animateCompassCoordinates()
-        animateCompassNeedle(dx.toFloat(), dy.toFloat())
-        pulseCompass()
-        invalidate()
+        if (!selectionFeedback.selecting) queueCompassDescription()
+    }
+
+    // Publish the latest movement at most four times a second. Mode changes are immediate.
+    private var descriptionPending = false
+    private val publishDescription = Runnable {
+        descriptionPending = false
+        if (trackingCursor) updateCompassDescription()
+    }
+
+    private fun queueCompassDescription() {
+        if (!descriptionPending && isAttachedToWindow) {
+            descriptionPending = true
+            postDelayed(publishDescription, 250L)
+        }
+    }
+
+    private fun clearCompassDescription() {
+        if (descriptionPending) removeCallbacks(publishDescription)
+        descriptionPending = false
+        contentDescription = null
     }
 
     private fun updateCompassDescription() {
-        contentDescription = "Cursor movement, X ${compassValue(cursorX)}, Y ${compassValue(cursorY)}"
-    }
-
-    private fun compassValue(value: Int): String {
-        val sign = if (value < 0) "−" else "+"
-        return sign + kotlin.math.abs(value.toLong()).toString().padStart(3, '0')
+        if (descriptionPending) removeCallbacks(publishDescription)
+        descriptionPending = false
+        contentDescription = when {
+            selectionFeedback.selecting -> selectionFeedback.length?.let { context.getString(R.string.compass_count, it) }
+                ?: context.getString(R.string.compass_select)
+            cursorX == 0 && cursorY == 0 -> context.getString(R.string.compass_cursor)
+            else -> context.getString(R.string.compass_steps, cursorX, cursorY)
+        }
     }
 
     internal fun cursorCompassActiveForTest() = cursorCompassActive
     internal fun cursorCompassValuesForTest() = intArrayOf(cursorX, cursorY)
     internal fun cursorCompassTransitionForTest() = compassTransition
-    internal fun cursorCompassNeedleAngleForTest() = compassNeedleAngle
+    internal fun cursorCompassNeedleAngleForTest() = compass.heading
 
     /** Dictation is on: the microphone goes to the left in colour, "Listening…" and the waveform take the middle. */
     fun setVoiceActive(on: Boolean) {
@@ -828,138 +814,19 @@ class SuggestionBar(context: Context) : View(context) {
         drawStrip(canvas, c, x0, w)
     }
 
-    /** A scrolling game-style heading tape, with a fixed centre marker and relative X/Y readouts. */
     private fun drawCursorCompass(canvas: Canvas, c: KeyboardColors, transition: Float) {
+        val density = resources.displayMetrics.density
         val w = width.toFloat()
         val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-
-        val alpha = (transition * 255f).roundToInt().coerceIn(0, 255)
-        val layer = canvas.saveLayerAlpha(0f, 0f, w, h, alpha)
-        val lift = (1f - transition) * dp(4f)
-        val scale = 0.985f + transition * 0.015f
-        canvas.save()
-        canvas.translate(0f, lift)
-        canvas.scale(1f, scale, w / 2f, h / 2f)
-
-        // Dark, translucent instrument surface with a restrained accent tint.
-        if (compassGradient == null || compassGradientWidth != width || compassGradientHeight != height || compassGradientAccent != c.accent) {
-            val start = ColorMath.mix(0xFF07121E.toInt(), c.accent, 0.075f)
-            val end = ColorMath.mix(0xFF162638.toInt(), c.accent, 0.035f)
-            compassGradient = LinearGradient(0f, 0f, w, 0f, start, end, Shader.TileMode.CLAMP)
-            compassGradientWidth = width
-            compassGradientHeight = height
-            compassGradientAccent = c.accent
-        }
-        compassBackground.shader = compassGradient
-        canvas.drawRect(0f, 0f, w, h, compassBackground)
-        compassBackground.shader = null
-
-        val cx = w * 0.5f
-        val heading = normalizeBearing(compassNeedleAngle)
-        val pixelsPerDegree = w / COMPASS_TAPE_DEGREES
-        val halfRange = w / (2f * pixelsPerDegree)
-        val tickBase = h * 0.61f
-        val labelBaseline = h * 0.78f
-        val coordinateBaseline = h * 0.955f
-
-        // A low central glow follows the movement pulse without obscuring the moving scale.
-        val glowAlpha = (0x0C + compassPulse * 0x20).roundToInt().coerceIn(0, 0x30)
-        compassPanel.style = Paint.Style.FILL
-        compassPanel.color = ColorMath.withAlpha(c.accent, glowAlpha)
-        canvas.drawRoundRect(cx - dp(48f), dp(1.5f), cx + dp(48f), h - dp(1.5f), dp(6f), dp(6f), compassPanel)
-
-        // Thin upper/lower rails make the bar read as a single HUD instrument.
-        compassPanel.color = 0x26FFFFFF
-        canvas.drawRect(0f, 0f, w, dp(0.7f), compassPanel)
-        compassPanel.color = 0x40000000
-        canvas.drawRect(0f, h - dp(0.8f), w, h, compassPanel)
-
-        // The bearing tape moves beneath a stationary centre marker, like a modern FPS compass.
-        compassGuide.strokeWidth = dp(0.7f)
-        compassGuide.strokeCap = Paint.Cap.SQUARE
-        compassGuide.color = 0x426E879F
-        canvas.drawLine(dp(5f), tickBase, w - dp(5f), tickBase, compassGuide)
-
-        val cardinalLabels = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-        for (tickBearing in 0 until 360 step COMPASS_TAPE_TICK_DEGREES) {
-            val delta = shortestBearingDelta(tickBearing.toFloat(), heading)
-            if (abs(delta) > halfRange + 0.01f) continue
-
-            val x = cx + delta * pixelsPerDegree
-            val isCardinal = tickBearing % 45 == 0
-            val isMajor = tickBearing % 15 == 0
-            val fade = (1f - (abs(delta) / (halfRange + 1f)) * 0.52f).coerceIn(0.30f, 1f)
-            val alphaScale = (fade * 255f).roundToInt()
-            val tickTop = when {
-                isCardinal -> dp(9f)
-                isMajor -> dp(12f)
-                else -> dp(19f)
-            }
-
-            compassGuide.color = ColorMath.withAlpha(
-                if (isCardinal) 0xFFE0EAF4.toInt() else if (isMajor) 0xFFB7C7D8.toInt() else 0xFF7B91A6.toInt(),
-                (alphaScale * if (isCardinal) 0.92f else if (isMajor) 0.72f else 0.42f).roundToInt()
-            )
-            compassGuide.strokeWidth = when {
-                isCardinal -> dp(1.35f)
-                isMajor -> dp(1.05f)
-                else -> dp(0.7f)
-            }
-            canvas.drawLine(x, tickTop, x, tickBase, compassGuide)
-
-            if (isMajor) {
-                compassText.textAlign = Paint.Align.CENTER
-                compassText.typeface = Typeface.create("sans-serif", if (isCardinal) Typeface.BOLD else Typeface.NORMAL)
-                compassText.textSize = dp(if (isCardinal) 8.2f else 7.1f)
-                compassText.color = ColorMath.withAlpha(
-                    if (isCardinal) 0xFFEAF2FA.toInt() else 0xFFAFC0D1.toInt(),
-                    (alphaScale * if (isCardinal) 0.96f else 0.78f).roundToInt()
-                )
-                val label = if (isCardinal) cardinalLabels[(tickBearing / 45) % cardinalLabels.size]
-                    else tickBearing.toString().padStart(3, '0')
-                canvas.drawText(label, x, labelBaseline, compassText)
-            }
-        }
-
-        // A subtle luminous guide drops from the fixed diamond to the tape's baseline.
-        compassGuide.color = ColorMath.withAlpha(c.accent, (0x88 + compassPulse * 0x55).roundToInt().coerceIn(0, 0xDD))
-        compassGuide.strokeWidth = dp(1f + compassPulse * 0.45f)
-        canvas.drawLine(cx, dp(7f), cx, tickBase + dp(1.5f), compassGuide)
-
-        // Fixed diamond marker, visually separated from the moving degree scale.
-        val markerY = dp(5f)
-        canvas.save()
-        canvas.rotate(45f, cx, markerY)
-        compassPanel.color = ColorMath.withAlpha(c.accent, (0xD8 + compassPulse * 0x27).roundToInt().coerceIn(0, 255))
-        canvas.drawRoundRect(cx - dp(3.1f), markerY - dp(3.1f), cx + dp(3.1f), markerY + dp(3.1f), dp(0.8f), dp(0.8f), compassPanel)
-        canvas.restore()
-
-        // The current bearing sits directly under the marker; coordinates remain visible at both ends.
-        val bearingText = normalizeBearing(heading).roundToInt().mod(360).toString().padStart(3, '0') + "°"
-        compassText.typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
-        compassText.textSize = dp(9.2f)
-        compassText.textAlign = Paint.Align.CENTER
-        compassText.color = 0xFFF3F7FC.toInt()
-        canvas.drawText(bearingText, cx, coordinateBaseline, compassText)
-
-        compassText.typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
-        compassText.textSize = dp(8.0f)
-        compassText.textAlign = Paint.Align.LEFT
-        compassText.color = 0xFFB8C8D8.toInt()
-        canvas.drawText("X ${compassValue(compassDisplayedX.roundToInt())}", dp(10f), coordinateBaseline, compassText)
-        compassText.textAlign = Paint.Align.RIGHT
-        canvas.drawText("Y ${compassValue(compassDisplayedY.roundToInt())}", w - dp(10f), coordinateBaseline, compassText)
-        compassText.textAlign = Paint.Align.CENTER
-
-        canvas.restore()
-        canvas.restoreToCount(layer)
+        val save = if (transition >= 0.999f) canvas.save()
+            else canvas.saveLayerAlpha(0f, 0f, w, h, (transition * 255f).roundToInt())
+        canvas.clipRect(0f, 0f, w, h)
+        canvas.translate(0f, (1f - transition) * dp(4f))
+        canvas.scale(density, density)
+        compassHud.draw(canvas, c, w / density, h / density, compass.heading, compass.intensity,
+            selectionFeedback.label, compass.pulse, compassColor, compassContrast, resources.configuration.fontScale)
+        canvas.restoreToCount(save)
     }
-
-    private fun normalizeBearing(degrees: Float): Float = ((degrees % 360f) + 360f) % 360f
-
-    private fun shortestBearingDelta(bearing: Float, heading: Float): Float =
-        ((bearing - heading + 540f) % 360f) - 180f
 
     private fun tint(c: KeyboardColors, s: Slot, alpha: Float): Int {
         // The word space will insert is in the accent colour, unless that colour would not read on this bar.
@@ -1237,10 +1104,5 @@ class SuggestionBar(context: Context) : View(context) {
         const val INTRO_MS = 320L; const val INTRO_DELAY_MS = 140L
         const val LEVELS = 30; const val HEARD = 0.14f
         const val COMPASS_TRANSITION_MS = 230L
-        const val COMPASS_NEEDLE_MS = 180L
-        const val COMPASS_COORDINATES_MS = 170L
-        const val COMPASS_PULSE_MS = 360L
-        const val COMPASS_TAPE_DEGREES = 120f
-        const val COMPASS_TAPE_TICK_DEGREES = 5
     }
 }

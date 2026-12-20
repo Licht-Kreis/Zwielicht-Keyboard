@@ -39,6 +39,12 @@ class PointerStickTest {
 
     private class Spy : KeyboardListener {
         val texts = ArrayList<String>(); val functions = ArrayList<KeyType>()
+        val selectionModes = mutableListOf<Boolean>()
+        override fun onStickSelection(on: Boolean) { selectionModes += on }
+        val actions = mutableListOf<Triple<Int, Int, Boolean>>()
+        override fun onStickAction(dx: Int, dy: Int, select: Boolean) { actions += Triple(dx, dy, select) }
+        var pull: Pair<Float, Float>? = null
+        override fun onStickPull(nx: Float, ny: Float) { pull = nx to ny }
         var dx = 0; var dy = 0; var engaged = ArrayList<Boolean>(); var pulses = 0; var maxPulse = 0f; var spaceSteps = 0
         override fun onPress(key: Key) {}
         override fun onText(key: Key, text: String) { texts += text }
@@ -187,5 +193,100 @@ class PointerStickTest {
         touch(v, MotionEvent.ACTION_DOWN, 200f, 200f); touch(v, MotionEvent.ACTION_UP, 200f, 200f)
         assertTrue(spy.engaged.isEmpty())
         assertNotNull(app)
+    }
+
+    @Test fun compassReceivesTheContinuousPullBeforeTheFirstCursorStep() {
+        val (v, spy, page) = setup()
+        v.setStick(true, false, 0)
+        v.setCursorCompassEnabled(true)
+        val (x, y) = anchor(page)
+        val radius = 50f * v.resources.displayMetrics.density
+        touch(v, MotionEvent.ACTION_DOWN, x, y)
+        touch(v, MotionEvent.ACTION_MOVE, x + radius * 0.25f, y - radius * 0.8f)
+        val pull = requireNotNull(spy.pull)
+        assertEquals(0.25f, pull.first, 0.001f)
+        assertEquals(-0.8f, pull.second, 0.001f)
+        assertEquals(0, spy.dx)
+        assertEquals(0, spy.dy)
+        touch(v, MotionEvent.ACTION_CANCEL, x, y)
+        assertEquals(listOf(true, false), spy.engaged)
+    }
+
+    @Test fun disabledCompassKeepsVisualUpdatesOutOfCursorMovement() {
+        val (v, spy, page) = setup()
+        v.setStick(true, false, 0)
+        val (x, y) = anchor(page)
+        touch(v, MotionEvent.ACTION_DOWN, x, y)
+        touch(v, MotionEvent.ACTION_MOVE, x + 60f, y)
+        pause(300)
+        touch(v, MotionEvent.ACTION_UP, x + 60f, y)
+        assertNull(spy.pull)
+        assertTrue(spy.dx > 0)
+    }
+
+    @Test fun secondFingerSelectsWithoutTypingEvenOverBackspace() {
+        for (stickFirstUp in listOf(false, true)) {
+            val (v, spy, page) = setup()
+            v.setStick(true, false, 0)
+            v.setCursorCompassEnabled(true)
+            val (x, y) = anchor(page)
+            val key = page.keys.first { it.type == KeyType.BACKSPACE }
+            fun pair(action: Int, index: Int) {
+                val t = SystemClock.uptimeMillis()
+                val ids = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i } }
+                val coords = Array(2) { i -> MotionEvent.PointerCoords().also {
+                    it.x = if (i == 0) x else key.centerX
+                    it.y = if (i == 0) y else key.centerY
+                } }
+                val event = MotionEvent.obtain(t, t, action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                    2, ids, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+                try { v.onTouchEvent(event) } finally { event.recycle() }
+            }
+            touch(v, MotionEvent.ACTION_DOWN, x, y)
+            pair(MotionEvent.ACTION_POINTER_DOWN, 1)
+            assertEquals(listOf(true), spy.selectionModes)
+            pair(MotionEvent.ACTION_POINTER_UP, if (stickFirstUp) 0 else 1)
+            if (!stickFirstUp) assertEquals(listOf(true, false), spy.selectionModes)
+            val last = MotionEvent.obtain(0L, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, 1,
+                arrayOf(MotionEvent.PointerProperties().apply { id = if (stickFirstUp) 1 else 0 }),
+                arrayOf(MotionEvent.PointerCoords()), 0, 0, 1f, 1f, 0, 0, 0, 0)
+            try { v.onTouchEvent(last) } finally { last.recycle() }
+            assertEquals(listOf(true, false), spy.engaged)
+            assertTrue(spy.functions.isEmpty() && spy.texts.isEmpty())
+        }
+    }
+
+    @Test fun accessibleStickCommandsRequireAnEnabledCompassAndPresentStick() {
+        val (v, spy, _) = setup()
+        v.setStick(true, false, 0)
+        assertFalse(v.performStickAction(R.id.compass_move_left))
+        v.setCursorCompassEnabled(true)
+        assertTrue(v.performStickAction(R.id.compass_move_left))
+        assertTrue(v.performStickAction(R.id.compass_select_down))
+        assertEquals(listOf(Triple(-1, 0, false), Triple(0, 1, true)), spy.actions)
+        assertFalse(v.performStickAction(-1))
+        v.setStick(false, false, 0)
+        assertFalse(v.performStickAction(R.id.compass_move_right))
+    }
+
+    @Test fun returningToCentreThenPullingAgainRestartsTheCursor() {
+        val (v, spy, page) = setup()
+        v.setStick(true, false, 0)
+        v.setCursorCompassEnabled(true)
+        val (x, y) = anchor(page)
+        val radius = 50f * v.resources.displayMetrics.density
+        touch(v, MotionEvent.ACTION_DOWN, x, y)
+        touch(v, MotionEvent.ACTION_MOVE, x + radius, y)
+        pause(300)
+        touch(v, MotionEvent.ACTION_MOVE, x, y)
+        pause(500)
+        val atRest = spy.dx
+        assertTrue(atRest > 0)
+        pause(500)
+        assertEquals(atRest, spy.dx)
+        touch(v, MotionEvent.ACTION_MOVE, x - radius, y)
+        pause(300)
+        assertTrue(spy.dx < atRest)
+        touch(v, MotionEvent.ACTION_UP, x, y)
     }
 }

@@ -1,6 +1,7 @@
 package com.metrowin.keyboard.ui
 
 import android.animation.ValueAnimator
+import com.metrowin.keyboard.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -80,6 +81,11 @@ interface KeyboardListener {
     /** A thumb took hold of the pointing stick, or let it go. */
     fun onStickEngaged(on: Boolean) {}
 
+    /** Continuous pull for the optional compass. Does not move the cursor. */
+    fun onStickPull(nx: Float, ny: Float) {}
+    fun onStickSelection(on: Boolean) {}
+    fun onStickAction(dx: Int, dy: Int, select: Boolean) = onStickMove(dx, dy, select)
+
     /** A pulse of vibration for the stick: [strength] 0..1, [ms] long. */
     fun onPulse(strength: Float, ms: Int) {}
 }
@@ -122,16 +128,27 @@ class KeyboardView(context: Context) : View(context) {
     private var holdSymbolsEmoji = true
     private var cursorCompassEnabled = false
     private var stickEngaged = false
+    private val selectionTouches = HashSet<Int>()
+    private fun selectingWithStick() = selectionTouches.isNotEmpty() || pointers.isNotEmpty()
+
+    fun cancelStickGesture() {
+        stick.cancel()
+        selectionTouches.clear()
+    }
     private var cursorDimProgress = 0f
     private var cursorDimAnim: ValueAnimator? = null
     private val cursorDimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stick = PointerStick(this, object : PointerStick.Host {
-        override fun stickMoved(dx: Int, dy: Int) { listener?.onStickMove(dx, dy, pointers.isNotEmpty()) }
+        override fun stickPull(nx: Float, ny: Float) {
+            if (cursorCompassEnabled) listener?.onStickPull(nx, ny)
+        }
+        override fun stickMoved(dx: Int, dy: Int) { listener?.onStickMove(dx, dy, selectingWithStick()) }
         override fun stickPulse(strength: Float, ms: Int) { listener?.onPulse(strength, ms) }
         override fun stickEngaged(on: Boolean) {
             stickEngaged = on
             animateCursorDim(if (cursorCompassEnabled && on) 1f else 0f)
             listener?.onStickEngaged(on)
+            if (!on) selectionTouches.clear()
             invalidate()
         }
     })
@@ -189,17 +206,54 @@ class KeyboardView(context: Context) : View(context) {
         val path = ArrayList<SwipePoint>()
     }
 
+    // A separate virtual control keeps actions reachable without a two-finger drag.
+    private val stickNode = 0x10000
+    private val hasStickNode get() = cursorCompassEnabled && stick.isPresent && width > 0 && height > 0
+    private class StickAction(val id: Int, val label: Int, val dx: Int, val dy: Int, val select: Boolean)
+    private val stickActions by lazy(LazyThreadSafetyMode.NONE) { listOf(
+        StickAction(R.id.compass_move_left, R.string.compass_move_left, -1, 0, false),
+        StickAction(R.id.compass_move_right, R.string.compass_move_right, 1, 0, false),
+        StickAction(R.id.compass_move_up, R.string.compass_move_up, 0, -1, false),
+        StickAction(R.id.compass_move_down, R.string.compass_move_down, 0, 1, false),
+        StickAction(R.id.compass_select_left, R.string.compass_select_left, -1, 0, true),
+        StickAction(R.id.compass_select_right, R.string.compass_select_right, 1, 0, true),
+        StickAction(R.id.compass_select_up, R.string.compass_select_up, 0, -1, true),
+        StickAction(R.id.compass_select_down, R.string.compass_select_down, 0, 1, true),
+    ) }
+
+    internal fun performStickAction(action: Int): Boolean {
+        if (!hasStickNode || stickEngaged || !isEnabled) return false
+        val command = stickActions.firstOrNull { it.id == action } ?: return false
+        val target = listener ?: return false
+        target.onStickAction(command.dx, command.dy, command.select)
+        return true
+    }
+
     // TalkBack: every key is a virtual view with a spoken name; double tap activates it.
     private val a11y = object : androidx.customview.widget.ExploreByTouchHelper(this) {
-        override fun getVirtualViewAt(x: Float, y: Float): Int = page?.keys?.indexOfFirst { it.contains(x, y) }?.takeIf { it >= 0 } ?: HOST_ID
-        override fun getVisibleVirtualViews(ids: MutableList<Int>) { page?.keys?.indices?.forEach { ids.add(it) } }
+        override fun getVirtualViewAt(x: Float, y: Float): Int =
+            if (hasStickNode && stick.contains(x, y)) stickNode else page?.keys?.indexOfFirst { it.contains(x, y) }?.takeIf { it >= 0 } ?: HOST_ID
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            page?.keys?.indices?.forEach { ids.add(it) }
+            if (hasStickNode) ids.add(stickNode)
+        }
         override fun onPopulateNodeForVirtualView(id: Int, node: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
+            if (id == stickNode) {
+                node.contentDescription = context.getString(R.string.pref_stick_title)
+                node.setBoundsInParent(stick.accessibilityBounds())
+                if (hasStickNode) for (action in stickActions) {
+                    node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                        action.id, context.getString(action.label)))
+                }
+                return
+            }
             val k = page?.keys?.getOrNull(id) ?: return
             node.contentDescription = spoken(k)
             node.setBoundsInParent(android.graphics.Rect(k.left.toInt(), k.top.toInt(), k.right.toInt().coerceAtLeast(k.left.toInt() + 1), k.bottom.toInt().coerceAtLeast(k.top.toInt() + 1)))
             node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK)
         }
         override fun onPerformActionForVirtualView(id: Int, action: Int, args: android.os.Bundle?): Boolean {
+            if (id == stickNode) return performStickAction(action)
             if (action != androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK) return false
             val k = page?.keys?.getOrNull(id) ?: return false
             listener?.onPress(k)
@@ -271,6 +325,7 @@ class KeyboardView(context: Context) : View(context) {
     fun setStick(on: Boolean, right: Boolean, color: Int) {
         stick.configure(on, right, color)
         page?.let { stick.layout(it.rows) }
+        a11y.invalidateRoot()
         invalidate()
     }
 
@@ -278,13 +333,14 @@ class KeyboardView(context: Context) : View(context) {
     fun setCursorCompassEnabled(on: Boolean) {
         if (cursorCompassEnabled == on) return
         cursorCompassEnabled = on
+        a11y.invalidateRoot()
         animateCursorDim(if (on && stickEngaged) 1f else 0f)
         invalidate()
     }
 
     private fun animateCursorDim(target: Float) {
         cursorDimAnim?.let { cursorDimAnim = null; it.cancel() }
-        if (!isAttachedToWindow) {
+        if (!isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() || target == cursorDimProgress) {
             cursorDimProgress = target
             invalidate()
             return
@@ -619,7 +675,7 @@ class KeyboardView(context: Context) : View(context) {
         drawBackground(canvas, c)
         val corner = dp(c.cornerDp)
         for (k in p.keys) drawKey(canvas, k, c, corner)
-        if (cursorDimProgress > 0.001f) drawCursorDim(canvas, p, corner)
+        if (!contrast && cursorDimProgress > 0.001f) drawCursorDim(canvas, p, corner)
         stick.draw(canvas, c)
         drawPopup(canvas, c)
         drawPreview(canvas, c)
@@ -886,14 +942,28 @@ class KeyboardView(context: Context) : View(context) {
                 val i = e.actionIndex
                 up(e.getPointerId(i), e.getX(i), e.getY(i), cancel = false)
             }
-            MotionEvent.ACTION_CANCEL -> { stick.cancel(); for (id in pointers.keys.toList()) up(id, 0f, 0f, cancel = true) }
+            MotionEvent.ACTION_CANCEL -> { cancelStickGesture(); for (id in pointers.keys.toList()) up(id, 0f, 0f, cancel = true) }
         }
         return true
     }
 
     private fun down(id: Int, x: Float, y: Float) {
         // The stick has the corner where four keys meet; not while the SpaceTask menu is open over the keys.
-        if (taskPointer == null && stick.begin(id, x, y)) return
+        // A modifier must never type, repeat Backspace or open a popup.
+        if (stickEngaged && cursorCompassEnabled) {
+            if (selectionTouches.add(id) && selectionTouches.size == 1) listener?.onStickSelection(true)
+            return
+        }
+        if (taskPointer == null && stick.begin(id, x, y)) {
+            if (cursorCompassEnabled && pointers.isNotEmpty()) {
+                for (other in pointers.keys.toList()) {
+                    up(other, 0f, 0f, cancel = true)
+                    selectionTouches.add(other)
+                }
+                listener?.onStickSelection(true)
+            }
+            return
+        }
         val key = keyAt(x, y) ?: return
         val p = Pointer(id, key, x, y)
         p.path += SwipePoint(x, y)
@@ -1019,6 +1089,10 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun up(id: Int, x: Float, y: Float, cancel: Boolean) {
+        if (selectionTouches.remove(id)) {
+            if (selectionTouches.isEmpty()) listener?.onStickSelection(false)
+            return
+        }
         if (stick.end(id)) return
         val p = pointers.remove(id) ?: return
         p.repeat?.let { removeCallbacks(it) }
@@ -1071,9 +1145,10 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        stick.detach()
         cursorDimAnim?.let { cursorDimAnim = null; it.cancel() }
         cursorDimProgress = 0f
         super.onDetachedFromWindow()
-        pointers.clear(); closeTask(); stick.detach()
+        pointers.clear(); closeTask()
     }
 }
