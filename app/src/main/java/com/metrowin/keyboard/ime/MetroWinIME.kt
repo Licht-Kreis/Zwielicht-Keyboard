@@ -1,5 +1,6 @@
 package com.metrowin.keyboard.ime
 
+import android.provider.ContactsContract.Contacts
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -24,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.metrowin.keyboard.KeyEntrance
 import com.metrowin.keyboard.AppRules
 import com.metrowin.keyboard.K
 import com.metrowin.keyboard.KeyboardApp
@@ -393,7 +395,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // The Japanese dictionary is read in the background as soon as it can be needed.
         if (currentLayout().romaji && prefs.japaneseConvert) app.ja.start()
         if (!restarting && prefs.turnstile && !prefs.highContrast && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            if (prefs.tileTurnstile) keyboard?.startTiles(prefs.tileDuration.toLong())
+            keyboard?.startTiles(prefs.tileDuration.toLong(), prefs.keyEntrance)
             bar?.playIntro()
         }
         offerUpdate()
@@ -814,7 +816,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             KeyType.ENTER -> { lastSwipe = null; enter() }
             KeyType.SPACE -> { lastSwipe = null; space() }
             KeyType.SYMBOLS -> { finishWord(false); page = if (page == Page.LETTERS) Page.SYMBOLS_1 else Page.LETTERS; applyKeyboardPage(); turnstile(TURNSTILE_PAGE_MS) }
-            KeyType.SYMBOLS_PAGE -> { page = when (page) { Page.SYMBOLS_1 -> Page.SYMBOLS_2; Page.SYMBOLS_2 -> Page.SYMBOLS_3; else -> Page.SYMBOLS_1 }; applyKeyboardPage(); if (prefs.tileTurnstile) turnstile(TURNSTILE_PAGE_MS) }
+            KeyType.SYMBOLS_PAGE -> { page = when (page) { Page.SYMBOLS_1 -> Page.SYMBOLS_2; Page.SYMBOLS_2 -> Page.SYMBOLS_3; else -> Page.SYMBOLS_1 }; applyKeyboardPage(); if (prefs.keyEntrance != KeyEntrance.WHOLE) turnstile(TURNSTILE_PAGE_MS) }
             KeyType.EMOJI -> { finishWord(false); showPanel(Panel.EMOJI) }
             KeyType.LANGUAGE -> switchLanguage()
             KeyType.CHAR -> typeText(key.label)
@@ -1672,7 +1674,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                     main.post { if (seq == suggestSeq) { latest = r; showWordSlots(r) } }
                 } else {
                     val re = around?.let { poly.forTyped(it.first, null, null, null, opts, null, ctx) }
-                    val alt = re?.candidates?.filter { !it.equals(around.first, true) || it == re?.capitalization }?.take(3).orEmpty()
+                    val alt = re?.candidates?.filter { !it.equals(around.first, true) || it == re.capitalization }?.take(3).orEmpty()
                     if (re != null && alt.isNotEmpty()) {
                         main.post { if (seq == suggestSeq) { latest = null; showReplacements(around.first, alt, re.autocorrect) } }
                     } else {
@@ -1753,9 +1755,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             val names = runCatching {
                 val like = token + "%"
                 contentResolver.query(
-                    android.provider.ContactsContract.Contacts.CONTENT_URI, arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
-                    android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " LIKE ? OR " + android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " LIKE ?", arrayOf(like, "% " + like),
-                    android.provider.ContactsContract.Contacts.TIMES_CONTACTED + " DESC",
+                    Contacts.CONTENT_URI, arrayOf(Contacts.DISPLAY_NAME_PRIMARY),
+                    Contacts.DISPLAY_NAME_PRIMARY + " LIKE ? OR " + Contacts.DISPLAY_NAME_PRIMARY + " LIKE ?", arrayOf(like, "% " + like),
+                    // Prefer favourites, then use the device's locale-aware contact order.
+                    "${Contacts.STARRED} DESC, ${Contacts.SORT_KEY_PRIMARY} ASC, ${Contacts._ID} ASC",
                 )?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.take(12).toList() }.orEmpty()
             }.getOrDefault(emptyList()).map { it.substringBefore(' ') }.distinct().take(3)
             main.post { if (seqNow == suggestSeq) { latest = null; val s = names.map { Slot(it, contact = true, replaces = "@" + token) }; bar?.setSlots(listOf(s.getOrNull(1), s.getOrNull(0), s.getOrNull(2))) } }
@@ -2127,8 +2130,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
         cancelTurnstile()
         if (!prefs.turnstile || prefs.highContrast) return
-        if (prefs.tileTurnstile) {
-            kb.startTiles(minOf(ms, prefs.tileDuration.toLong()))
+        val style = prefs.keyEntrance
+        if (style != KeyEntrance.WHOLE) {
+            kb.startTiles(minOf(ms, prefs.tileDuration.toLong()), style)
             return
         }
 

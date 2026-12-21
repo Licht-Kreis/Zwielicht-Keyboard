@@ -97,6 +97,43 @@ class PointerStickTest {
         assertTrue(snapshot().sameAs(resting))
     }
 
+    @Test fun slideLeavesAccessibilityTargetsFixedAndFirstTapSettlesEveryKey() {
+        val (view, spy, page) = setup()
+        val app = ApplicationProvider.getApplicationContext<KeyboardApp>()
+        view.setColors(com.metrowin.keyboard.theme.KeyboardTheme.resolve(app, app.prefs, true, null, 0))
+        view.setStick(true, false, 0)
+        view.setCursorCompassEnabled(true)
+        val index = page.keys.indexOfFirst { it.type == KeyType.CHAR }
+        val key = page.keys[index]
+        fun bounds(id: Int): android.graphics.Rect {
+            val node = view.accessibilityNodeProvider!!.createAccessibilityNodeInfo(id)!!
+            return android.graphics.Rect().also { node.getBoundsInScreen(it) }
+        }
+        fun snapshot(): android.graphics.Bitmap {
+            val image = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(image))
+            return image
+        }
+        val resting = snapshot()
+        val keyBounds = bounds(index)
+        val stickBounds = bounds(0x10000)
+        assertFalse(keyBounds.isEmpty)
+        assertFalse(stickBounds.isEmpty)
+        view.startTiles(280, KeyEntrance.SLIDE)
+        val entering = snapshot()
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) assertFalse(entering.sameAs(resting))
+        assertEquals(keyBounds, bounds(index))
+        assertEquals(stickBounds, bounds(0x10000))
+        touch(view, MotionEvent.ACTION_DOWN, key.centerX, key.centerY)
+        touch(view, MotionEvent.ACTION_UP, key.centerX, key.centerY)
+        assertEquals(listOf(key.label), spy.texts)
+        assertTrue(snapshot().sameAs(resting))
+        view.startTiles(280, KeyEntrance.SLIDE)
+        snapshot()
+        pause(320)
+        assertTrue(snapshot().sameAs(resting))
+    }
+
     private fun touch(v: KeyboardView, action: Int, x: Float, y: Float) {
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, action, x, y, 0))

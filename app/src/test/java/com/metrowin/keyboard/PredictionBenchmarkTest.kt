@@ -66,7 +66,7 @@ class PredictionBenchmarkTest {
             val r = suggester.forTyped(t, p, o, touch)
             nanos += System.nanoTime() - t0
             if (r.candidates.firstOrNull()?.lowercase() == w) first++
-            if (r.autocorrect != null) { auto++; if (r.autocorrect!!.lowercase() == w) autoRight++ }
+            r.autocorrect?.let { correction -> auto++; if (correction.lowercase() == w) autoRight++ }
         }
         return "typos($total): top1 ${pct(first, total)}% auto ${pct(auto, total)}% right ${pct(autoRight, total)}% wrong ${pct(auto - autoRight, total)}% (${"%.2f".format(nanos / 1e6 / total.coerceAtLeast(1))} ms/call)"
     }

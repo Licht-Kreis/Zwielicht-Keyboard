@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="pref_tile_style">Turnstile style</string>
+    <string name="pref_tile_style">Animation style</string>
     <string-array name="tile_styles">
-        <item>Individual keys</item>
-        <item>Whole keyboard on page changes</item>
+        <item>Turnstile · individual keys</item>
+        <item>Slide up · individual keys</item>
+        <item>Turnstile · whole keyboard on page changes</item>
     </string-array>
     <string-array name="tile_style_values" translatable="false">
         <item>tiles</item>
+        <item>slide</item>
         <item>whole</item>
     </string-array>
     <string name="pref_tile_duration">Key entrance duration (ms)</string>

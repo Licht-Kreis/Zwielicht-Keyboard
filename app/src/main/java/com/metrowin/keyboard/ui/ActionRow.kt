@@ -42,7 +42,7 @@ class ActionRow(context: Context) : HorizontalScrollView(context) {
             val title = context.getString(label)
             val b = IconButton(context, null, title)
             b.contentDescription = if (id == "selectAll") context.getString(R.string.ed_select_all) else title
-            val fire: () -> Unit = { onAction?.invoke(id); Unit }
+            val fire: () -> Unit = { onAction?.invoke(id) }
             b.onClick = fire
             b.setOnClickListener { fire() }
             buttons += b

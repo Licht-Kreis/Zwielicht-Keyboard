@@ -22,6 +22,15 @@ internal object KeyEffectTiming {
         return (50f + ((tile ushr 10) and 15)) * remaining * remaining * (1f + 0.6f * t)
     }
 
+    /** Fraction of a key height below rest. The top left leads a short wave across the rows. */
+    fun slide(x: Float, y: Float, elapsed: Long, duration: Long): Float {
+        if (duration <= 0L || elapsed >= duration) return 0f
+        val delay = 0.13f * x.coerceIn(0f, 1f) + 0.23f * y.coerceIn(0f, 1f)
+        val t = ((elapsed.toFloat() / duration - delay) / (1f - delay)).coerceIn(0f, 1f)
+        val remaining = 1f - t
+        return 0.86f * remaining * remaining * (1f + 0.35f * t)
+    }
+
     fun fade(elapsed: Long, duration: Long): Float {
         if (duration <= 0 || elapsed < 0 || elapsed >= duration) return 0f
         val t = 1f - elapsed.toFloat() / duration

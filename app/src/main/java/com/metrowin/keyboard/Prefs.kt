@@ -171,6 +171,18 @@ object K {
     const val CALIB_LIVE_LAND = "calibration_live_state_land"
 }
 
+internal enum class KeyEntrance {
+    TILES, SLIDE, WHOLE;
+
+    companion object {
+        fun from(value: String) = when (value) {
+            "slide" -> SLIDE
+            "whole" -> WHOLE
+            else -> TILES
+        }
+    }
+}
+
 /** Typed access to the settings, with the defaults in one place. */
 class Prefs(context: Context) {
     val sp: SharedPreferences = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
@@ -238,7 +250,7 @@ class Prefs(context: Context) {
     val micButton get() = b(K.MIC_BUTTON, false)
     val voiceStop get() = s(K.VOICE_STOP, "space_backspace")
     val moreSuggestions get() = b(K.MORE_SUGGESTIONS, true)
-    val tileTurnstile get() = s(K.TILE_STYLE, "tiles") == "tiles"
+    internal val keyEntrance get() = KeyEntrance.from(s(K.TILE_STYLE, "tiles"))
     val tileDuration get() = i(K.TILE_DURATION, 280).coerceIn(120, 500)
     val keyRipple get() = b(K.KEY_RIPPLE, false)
     val keyGlow get() = b(K.KEY_GLOW, false)

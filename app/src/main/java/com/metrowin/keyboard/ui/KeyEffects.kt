@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
+import com.metrowin.keyboard.KeyEntrance
 import com.metrowin.keyboard.layout.Key
 import com.metrowin.keyboard.theme.ColorMath
 import com.metrowin.keyboard.theme.KeyboardColors
@@ -35,6 +36,7 @@ internal class KeyEffects(private val view: View) {
     private val matrix = Matrix()
     private val dp = view.resources.displayMetrics.density
     private var config = KeyLighting()
+    private var entrance = KeyEntrance.TILES
     private var pending = false
     private var start = -1L
     private var duration = 0L
@@ -60,9 +62,10 @@ internal class KeyEffects(private val view: View) {
 
     val turning get() = pending || start >= 0
 
-    fun turn(ms: Long) {
+    fun startEntrance(ms: Long, style: KeyEntrance) {
         if (!ValueAnimator.areAnimatorsEnabled()) return
-        seed = Random.nextInt()
+        entrance = style
+        if (style == KeyEntrance.TILES) seed = Random.nextInt()
         duration = ms
         // A cold input view can spend longer than the entrance itself in layout.
         pending = true
@@ -113,9 +116,18 @@ internal class KeyEffects(private val view: View) {
         }
     }
 
-    /** Each face has a separate pivot. Its neighbours and hit box stay in place. */
+    /** Move only the painted face. Hit testing and accessibility use the final layout throughout. */
     fun transform(canvas: Canvas, key: Key, index: Int): Int {
         if (start < 0) return 0
+        if (entrance == KeyEntrance.SLIDE) {
+            val offset = KeyEffectTiming.slide(
+                key.centerX / view.width.coerceAtLeast(1), key.top / view.height.coerceAtLeast(1),
+                now - start, duration
+            )
+            val save = canvas.save()
+            canvas.translate(0f, key.height * offset)
+            return save
+        }
         val tile = KeyEffectTiming.tile(seed, index)
         val angle = KeyEffectTiming.angle(tile, now - start, duration)
         if (angle == 0f) return 0

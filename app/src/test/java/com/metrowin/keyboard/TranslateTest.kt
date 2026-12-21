@@ -31,8 +31,9 @@ class TranslateTest {
         val free = Providers.request(Provider.DEEPL, "ciao", "auto", "en", "abc:fx", "")
         assertTrue(free.url.startsWith("https://api-free.deepl.com/"))
         assertEquals("DeepL-Auth-Key abc:fx", free.headers["Authorization"])
-        assertTrue(String(free.body!!).contains("target_lang=EN-US"))
-        assertFalse(String(free.body!!).contains("source_lang"))
+        val body = String(requireNotNull(free.body))
+        assertTrue(body.contains("target_lang=EN-US"))
+        assertFalse(body.contains("source_lang"))
         assertTrue(Providers.request(Provider.DEEPL, "x", "it", "pt", "abc", "").url.startsWith("https://api.deepl.com/"))
         assertEquals("PT-PT", Providers.deeplTarget("pt"))
         assertEquals("IT", Providers.deeplTarget("it"))
@@ -43,8 +44,9 @@ class TranslateTest {
     @Test fun libreTranslateUsesYourServer() {
         val r = Providers.request(Provider.LIBRE, "ciao", "auto", "en", "", "https://lt.example.org/")
         assertEquals("https://lt.example.org/translate", r.url)
-        assertTrue(String(r.body!!).contains("\"target\":\"en\""))
-        assertFalse(String(r.body!!).contains("api_key"))
+        val body = String(requireNotNull(r.body))
+        assertTrue(body.contains("\"target\":\"en\""))
+        assertFalse(body.contains("api_key"))
         assertEquals("Hello", Providers.parse(Provider.LIBRE, """{"translatedText":"Hello","detectedLanguage":{"language":"it","confidence":90}}""").text)
     }
 

@@ -232,8 +232,8 @@
     <string name="pref_voice_stop_title">Stop dictation when I press</string>
     <string name="pref_more_suggest_title">More suggestions</string>
     <string name="pref_more_suggest_summary">Up to twelve suggestions. Phones show three at once; wider screens show five or seven. Slide the bar sideways to see the rest. The bold word, the one space will pick, stays in the middle and the bar holds on it a little, with a stronger tick.</string>
-    <string name="pref_turnstile_title">Turnstile animation</string>
-    <string name="pref_turnstile_summary">Keys swing in from different edges when the keyboard opens or changes pages. Touch any key to finish instantly.</string>
+    <string name="pref_turnstile_title">Key animations</string>
+    <string name="pref_turnstile_summary">Slide or turn the keys into place. Tap to start typing immediately.</string>
     <string name="voice_listening_word">Listening</string>
     <string-array name="voice_stop_names"><item>Space or backspace</item><item>Any key</item><item>Never (only the microphone)</item></string-array>
     <string-array name="voice_stop_values"><item>space_backspace</item><item>any</item><item>never</item></string-array>
@@ -364,8 +364,8 @@
     <string name="tut_japanese_body">Add 日本語 in Settings → Languages and dictionaries. You type rōmaji on the QWERTY keys and it becomes kana as you go: konnichiha is こんにちは. A dictionary on the phone turns the kana into kanji: the bar offers the conversion of everything first, then the first phrase alone (tap it to write it and carry on with the rest), other conversions, the hiragana and the katakana. Space writes the first suggestion, enter writes the kana as they are, and what you choose is remembered. Settings → Japanese conversion lets you add dictionaries.</string>
     <string name="tut_morewords_title">More suggestions</string>
     <string name="tut_morewords_body">The bar shows three suggestions on phones and up to seven on wider screens. Slide the bar sideways to see additional candidates. The microphone, the three dots and the quick button stay where they are. You can turn this off in Settings → Suggestions and learning.</string>
-    <string name="tut_turnstile_title">Turnstile animation</string>
-    <string name="tut_turnstile_body">In Settings → Appearance, turn on the turnstile to see each key swing into place. You can start typing immediately. Choose the whole keyboard style for a single turn on page changes, or add ripples, afterglow and RGB lighting separately.</string>
+    <string name="tut_turnstile_title">Key animations</string>
+    <string name="tut_turnstile_body">In Settings → Appearance, enable Key animations. Choose Slide up for a gentle wave across the rows or Turnstile to have each key swing in from a different edge. Both finish as soon as you touch the keyboard. The whole keyboard turnstile is available for page changes.</string>
     <string name="tut_privacy_title">Your privacy</string>
     <string name="tut_privacy_body">No trackers, no analytics. What you type, what the keyboard learns and your clipboard stay on this phone and are left out of backups. Nothing is learned in password fields. The internet is used only for GIFs and translation, when you ask, and the microphone only for voice typing. You can export or erase what was learned in Settings → Suggestions.</string>
     <string name="setup_tutorial_title">Tutorial</string>

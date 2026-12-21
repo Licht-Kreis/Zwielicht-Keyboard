@@ -148,7 +148,7 @@ internal class PointerStick(private val view: View, private val host: Host) {
         backAnim?.cancel()
         backAnim = ValueAnimator.ofFloat(1f, 0f).apply {
             duration = 280; interpolator = OvershootInterpolator(2.4f)
-            addUpdateListener { val t = it.animatedValue as Float; knobX = fx * t; knobY = fy * t; invalidateArea() }
+            addUpdateListener { val t = it.animatedValue as Float; knobX = fx * t; knobY = fy * t; if (present) view.invalidate() }
             start()
         }
     }
@@ -159,7 +159,7 @@ internal class PointerStick(private val view: View, private val host: Host) {
         engageAnim = ValueAnimator.ofFloat(from, to).apply {
             if (to > from) { duration = 260; interpolator = OvershootInterpolator(1.5f) }
             else { duration = 230; startDelay = 50; interpolator = AccelerateDecelerateInterpolator() }
-            addUpdateListener { engage = it.animatedValue as Float; invalidateArea() }
+            addUpdateListener { engage = it.animatedValue as Float; if (present) view.invalidate() }
             start()
         }
     }
@@ -204,7 +204,7 @@ internal class PointerStick(private val view: View, private val host: Host) {
         } else {
             knobX += (nx - knobX) * k; knobY += (ny - knobY) * k
         }
-        invalidateArea()
+        if (present) view.invalidate()
         return l > StickMath.DEAD || nx != knobX || ny != knobY
     }
 
@@ -214,12 +214,6 @@ internal class PointerStick(private val view: View, private val host: Host) {
         val m = padR + dp(4f)
         val w = view.width.toFloat(); val h = view.height.toFloat()
         return cx.coerceIn(m, maxOf(m, w - m)) to cy.coerceIn(m, maxOf(m, h - m))
-    }
-
-    private fun invalidateArea() {
-        if (!present) return
-        val r = padR + dp(14f)
-        view.invalidate((cx - r).toInt(), (cy - r).toInt(), (cx + r).toInt() + 1, (cy + r).toInt() + 1)
     }
 
     fun draw(canvas: Canvas, c: KeyboardColors) {

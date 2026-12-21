@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Slide up** — Under Appearance → Key animations, choose Slide up to bring keys into place in a wave across the rows. The first tap finishes the motion and types immediately. Both turnstile styles remain available.
+- **Contact suggestions** — After an @, matching favourites appear first, followed by contacts in device sort order.
+- **Build** — Updated the Gradle wrapper to 9.9.4 and migrated to the Android Gradle plugin’s built-in Kotlin support and current variant API. Updated TalkBack bounds for keys and the pointing stick.
 - **Turnstile** — Individual keys swing in from four directions with a small stagger. The first touch finishes the entrance immediately. The classic whole-keyboard transition remains available for page changes.
 - **Key lighting** — Combine a touch ripple and fading afterglow with a static rainbow, moving wave or random colour per press. Adjust brightness and timing under Appearance. High contrast disables lighting. Password and private fields suppress press effects.
 - **Update notices (MetroWin 26.3.3S)** — Tap the suggestion bar notice to open settings. It lasts six seconds and appears at most once every six hours. Password and private fields are excluded. Opening the keyboard can start an overdue automatic check.

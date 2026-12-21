@@ -14,8 +14,8 @@ import com.metrowin.keyboard.ui.Icon
  */
 data class TutorialPage(
     val id: String,
-    @StringRes val title: Int,
-    @StringRes val body: Int,
+    @param:StringRes val title: Int,
+    @param:StringRes val body: Int,
     val icon: Icon? = null,
     /** The tutorial version that added this page. */
     val since: Int = 1,

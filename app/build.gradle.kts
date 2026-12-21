@@ -3,7 +3,6 @@ import java.time.LocalDate
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 
@@ -20,21 +19,17 @@ data class StableRelease(val year: Int, val month: Int, val sequence: Int) {
 }
 
 val stableReleaseTag = Regex("""^v?(\d{2})\.(1[0-2]|[1-9])(?:\.(\d+))?S$""")
-val gitRoot = rootProject.projectDir
 
-fun gitOutput(vararg args: String): String? {
-    return try {
-        val process = ProcessBuilder(listOf("git") + args)
-            .directory(gitRoot)
-            .redirectErrorStream(true)
-            .start()
-
-        val output = process.inputStream.bufferedReader().readText().trim()
-        if (process.waitFor() == 0) output else null
-    } catch (_: Exception) {
-        null
+// Gradle tracks the command output as a configuration input. Source archives
+// without Git metadata still fall back to the current calendar month.
+fun gitOutput(vararg args: String): String? = runCatching {
+    val git = providers.exec {
+        workingDir(rootProject.projectDir)
+        commandLine("git", *args)
+        isIgnoreExitValue = true
     }
-}
+    if (git.result.get().exitValue == 0) git.standardOutput.asText.get().trim() else null
+}.getOrNull()
 
 /** A stable release tag, with the first release of a month represented by an omitted sequence. */
 fun stableReleaseOf(tag: String): StableRelease? = stableReleaseTag.matchEntire(tag.trim())?.let { m ->
@@ -77,7 +72,6 @@ android {
     base.archivesName.set("Zwielicht-Keyboard-$generatedVersionName")
     namespace = "com.metrowin.keyboard"
     compileSdk = 35
-    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.zwielicht.keyboard"
@@ -120,7 +114,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 
     // F-Droid style: no dependency metadata blob inside the APK.
     dependenciesInfo {
@@ -159,6 +152,7 @@ tasks.register("printReleaseVersion") {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.customview:customview:1.2.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.preference:preference-ktx:1.2.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")

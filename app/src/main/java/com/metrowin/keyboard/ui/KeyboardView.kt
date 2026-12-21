@@ -1,6 +1,7 @@
 package com.metrowin.keyboard.ui
 
 import android.animation.ValueAnimator
+import com.metrowin.keyboard.KeyEntrance
 import com.metrowin.keyboard.R
 import android.annotation.SuppressLint
 import android.content.Context
@@ -187,8 +188,10 @@ class KeyboardView(context: Context) : View(context) {
         keyEffects.configure(options)
     }
 
-    internal fun startTiles(duration: Long) {
-        if (!contrast && pointers.isEmpty() && !stickEngaged) keyEffects.turn(duration)
+    internal fun startTiles(duration: Long, style: KeyEntrance = KeyEntrance.TILES) {
+        if (style != KeyEntrance.WHOLE && !contrast && pointers.isEmpty() && !stickEngaged) {
+            keyEffects.startEntrance(duration, style)
+        }
     }
 
     internal fun stopTiles() = keyEffects.stopTurn()
@@ -255,7 +258,7 @@ class KeyboardView(context: Context) : View(context) {
         override fun onPopulateNodeForVirtualView(id: Int, node: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
             if (id == stickNode) {
                 node.contentDescription = context.getString(R.string.pref_stick_title)
-                node.setBoundsInParent(stick.accessibilityBounds())
+                setBoundsInScreenFromBoundsInParent(node, stick.accessibilityBounds())
                 if (hasStickNode) for (action in stickActions) {
                     node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
                         action.id, context.getString(action.label)))
@@ -264,10 +267,15 @@ class KeyboardView(context: Context) : View(context) {
             }
             val k = page?.keys?.getOrNull(id) ?: return
             node.contentDescription = spoken(k)
-            node.setBoundsInParent(android.graphics.Rect(k.left.toInt(), k.top.toInt(), k.right.toInt().coerceAtLeast(k.left.toInt() + 1), k.bottom.toInt().coerceAtLeast(k.top.toInt() + 1)))
+            val left = k.left.toInt()
+            val top = k.top.toInt()
+            setBoundsInScreenFromBoundsInParent(node, android.graphics.Rect(
+                left, top, k.right.toInt().coerceAtLeast(left + 1), k.bottom.toInt().coerceAtLeast(top + 1)
+            ))
             node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK)
         }
         override fun onPerformActionForVirtualView(id: Int, action: Int, args: android.os.Bundle?): Boolean {
+            stopTiles()
             if (id == stickNode) return performStickAction(action)
             if (action != androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK) return false
             val k = page?.keys?.getOrNull(id) ?: return false
@@ -308,7 +316,7 @@ class KeyboardView(context: Context) : View(context) {
     fun setLanguageName(name: String, others: List<SpaceLanguage> = emptyList(), code: String = "") {
         if (languageName == name && languageOthers == others && languageCode == code) return
         languageName = name; languageOthers = others; languageCode = code
-        invalidateSpaces()
+        invalidate()
     }
 
     /** The numbers on the space bar: the speed and the counts of the text typed in this field, either or both, or [stats] null for none. */
@@ -316,17 +324,12 @@ class KeyboardView(context: Context) : View(context) {
         val shown = if (speed || counts) stats else null
         if (spaceStats == shown && spaceSpeed == speed && spaceCounts == counts) return
         spaceStats = shown; spaceSpeed = speed; spaceCounts = counts
-        invalidateSpaces()
+        invalidate()
     }
 
     internal fun spaceStatsForTest() = spaceStats
     internal fun spaceLanguagesForTest() = listOf(languageName) + languageOthers.map { it.name }
 
-    private fun invalidateSpaces() {
-        val spaces = page?.keys?.filter { it.type == KeyType.SPACE }
-        if (spaces.isNullOrEmpty()) { invalidate(); return }
-        for (k in spaces) invalidate(k.left.toInt() - 2, k.top.toInt() - 2, k.right.toInt() + 2, k.bottom.toInt() + 2)
-    }
     fun setEnterAction(icon: Icon, label: String?) { enterIcon = icon; enterLabel = label; invalidate() }
     fun setBackgroundImage(b: Bitmap?, dim: Int) { backgroundBitmap = b; bgDim = dim; invalidate() }
     fun setBehavior(longPress: Boolean, longPressMs: Int, swipe: Boolean, spaceCursor: Boolean, hints: Boolean, preview: Boolean = true) {
@@ -1007,12 +1010,8 @@ class KeyboardView(context: Context) : View(context) {
             }
             else -> if (canLongPress(key)) { val r = longPressRunnable(p); p.longRun = r; postDelayed(r, if (key.type == KeyType.SPACE && taskItems.isNotEmpty()) maxOf(longPressMs, 380L) else longPressMs) }
         }
-        invalidateKey(key)
+        invalidate()
     }
-
-    /** Redraws only the band of the keyboard where [k] and what rises above it (the preview, the long-press bar) are; the rest did not change. */
-    private fun invalidateKey(k: Key) =
-        invalidate(0, (k.top - k.height * 1.7f).toInt().coerceAtLeast(0), width, k.bottom.toInt() + 1)
 
     private fun canLongPress(key: Key) = when (key.type) {
         KeyType.CHAR -> longPressEnabled && key.popups.isNotEmpty()
@@ -1182,7 +1181,7 @@ class KeyboardView(context: Context) : View(context) {
                 }
             }
         }
-        if (p.swiping || p.popupKey != null || p.cursorMoved || p.slid || cancel) invalidate() else { invalidateKey(p.startKey); p.key?.takeIf { it !== p.startKey }?.let { invalidateKey(it) } }
+        invalidate()
     }
 
     override fun onDetachedFromWindow() {

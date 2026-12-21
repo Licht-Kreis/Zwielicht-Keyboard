@@ -22,6 +22,23 @@ class SettingsScreensTest {
         "Languages", "Appearance", "Size", "Typing", "Suggestions", "Japanese", "Feedback", "Clipboard", "Gif", "Translate", "Voice", "Backup", "Update", "About", "Projects", "Profiles", "Apps", "Words", "Stats", "Search",
     ).map { "com.metrowin.keyboard.settings.${it}Fragment" }
 
+    @Test fun slideSharesTheKeyDurationAndPreviousStylesRemainSelectable() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<KeyboardApp>()
+        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        val screen = com.metrowin.keyboard.settings.AppearanceFragment()
+        activity.supportFragmentManager.beginTransaction().replace(R.id.settings_container, screen).commitNow()
+        val style = screen.findPreference<androidx.preference.ListPreference>(K.TILE_STYLE)!!
+        val duration = screen.findPreference<Preference>(K.TILE_DURATION)!!
+        screen.findPreference<androidx.preference.SwitchPreferenceCompat>(K.TURNSTILE)!!.isChecked = true
+        for ((value, expected) in listOf("whole" to KeyEntrance.WHOLE, "slide" to KeyEntrance.SLIDE, "tiles" to KeyEntrance.TILES)) {
+            assertTrue(style.findIndexOfValue(value) >= 0)
+            assertTrue(style.callChangeListener(value))
+            style.value = value
+            assertEquals(expected, app.prefs.keyEntrance)
+            assertEquals(expected != KeyEntrance.WHOLE, duration.isVisible)
+        }
+    }
+
     @Test fun calibrationScreenOpens() {
         val a = Robolectric.buildActivity(com.metrowin.keyboard.settings.CalibrationActivity::class.java).setup().get()
         assertNotNull(a.findViewById<View>(R.id.header_title))

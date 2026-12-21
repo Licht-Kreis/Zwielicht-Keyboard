@@ -27,6 +27,7 @@ import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
 import androidx.preference.PreferenceViewHolder
 import androidx.recyclerview.widget.RecyclerView
+import com.metrowin.keyboard.KeyEntrance
 import com.metrowin.keyboard.ui.Fonts
 import com.metrowin.keyboard.ui.dp
 import androidx.preference.PreferenceFragmentCompat
@@ -246,8 +247,8 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
             val prefs = app.prefs
             val rgb = if (changed == K.KEY_RGB) value as String else prefs.keyRgb
             val glow = if (changed == K.KEY_GLOW) value == true else prefs.keyGlow
-            val tiles = if (changed == K.TILE_STYLE) value == "tiles" else prefs.tileTurnstile
-            findPreference<Preference>(K.TILE_DURATION)?.isVisible = tiles
+            val style = if (changed == K.TILE_STYLE) KeyEntrance.from(value as String) else prefs.keyEntrance
+            findPreference<Preference>(K.TILE_DURATION)?.isVisible = style != KeyEntrance.WHOLE
             findPreference<Preference>(K.KEY_WAVE)?.isVisible = rgb == "wave"
             findPreference<Preference>(K.KEY_FADE)?.isVisible = glow || rgb == "reactive"
         }
