@@ -172,12 +172,13 @@ object K {
 }
 
 internal enum class KeyEntrance {
-    TILES, SLIDE, WHOLE;
+    TILES, SLIDE, WHOLE, WHOLE_SLIDE;
 
     companion object {
         fun from(value: String) = when (value) {
             "slide" -> SLIDE
             "whole" -> WHOLE
+            "whole_slide" -> WHOLE_SLIDE
             else -> TILES
         }
     }

@@ -365,7 +365,7 @@
     <string name="tut_morewords_title">More suggestions</string>
     <string name="tut_morewords_body">The bar shows three suggestions on phones and up to seven on wider screens. Slide the bar sideways to see additional candidates. The microphone, the three dots and the quick button stay where they are. You can turn this off in Settings → Suggestions and learning.</string>
     <string name="tut_turnstile_title">Key animations</string>
-    <string name="tut_turnstile_body">In Settings → Appearance, enable Key animations. Choose Slide up for a gentle wave across the rows or Turnstile to have each key swing in from a different edge. Both finish as soon as you touch the keyboard. The whole keyboard turnstile is available for page changes.</string>
+    <string name="tut_turnstile_body">In Settings → Appearance, enable Key animations. Random slide brings each key in from a different edge. Slide up moves the keyboard and suggestion bar together. Turnstile lets individual keys swing in or turns the keyboard on page changes. You can type immediately.</string>
     <string name="tut_privacy_title">Your privacy</string>
     <string name="tut_privacy_body">No trackers, no analytics. What you type, what the keyboard learns and your clipboard stay on this phone and are left out of backups. Nothing is learned in password fields. The internet is used only for GIFs and translation, when you ask, and the microphone only for voice typing. You can export or erase what was learned in Settings → Suggestions.</string>
     <string name="setup_tutorial_title">Tutorial</string>

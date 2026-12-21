@@ -13,22 +13,33 @@ internal object KeyEffectTiming {
 
     fun hinge(tile: Int) = tile and 3
 
+    private fun progress(tile: Int, elapsed: Long, duration: Long): Float {
+        val delay = ((tile ushr 2) and 255) / 255f * 0.18f
+        return ((elapsed.toFloat() / duration - delay) / (1f - delay)).coerceIn(0f, 1f)
+    }
+
     /** Four hinges, a short stagger and a small variation in opening angle. Never edge-on. */
     fun angle(tile: Int, elapsed: Long, duration: Long): Float {
         if (elapsed >= duration || duration <= 0) return 0f
-        val delay = ((tile ushr 2) and 255) / 255f * 0.18f
-        val t = ((elapsed.toFloat() / duration - delay) / (1f - delay)).coerceIn(0f, 1f)
+        val t = progress(tile, elapsed, duration)
         val remaining = 1f - t
         return (50f + ((tile ushr 10) and 15)) * remaining * remaining * (1f + 0.6f * t)
     }
 
-    /** Fraction of a key height below rest. The top left leads a short wave across the rows. */
-    fun slide(x: Float, y: Float, elapsed: Long, duration: Long): Float {
+    /** Share the turnstile seed so each key keeps one direction and delay throughout a slide. */
+    fun slide(tile: Int, elapsed: Long, duration: Long): Float {
         if (duration <= 0L || elapsed >= duration) return 0f
-        val delay = 0.13f * x.coerceIn(0f, 1f) + 0.23f * y.coerceIn(0f, 1f)
-        val t = ((elapsed.toFloat() / duration - delay) / (1f - delay)).coerceIn(0f, 1f)
+        val t = progress(tile, elapsed, duration)
+        val distance = 0.66f + ((tile ushr 10) and 15) * 0.016f
         val remaining = 1f - t
-        return 0.86f * remaining * remaining * (1f + 0.35f * t)
+        return distance * remaining * remaining * (1f + 0.35f * t)
+    }
+
+    /** One easing curve for the entire panel, with a little of the top visible on frame one. */
+    fun panelSlide(elapsed: Long, duration: Long): Float {
+        if (duration <= 0L || elapsed >= duration) return 0f
+        val remaining = 1f - elapsed.coerceAtLeast(0L).toFloat() / duration
+        return 0.90f * remaining * remaining * remaining
     }
 
     fun fade(elapsed: Long, duration: Long): Float {

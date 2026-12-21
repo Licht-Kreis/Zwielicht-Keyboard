@@ -65,7 +65,7 @@ internal class KeyEffects(private val view: View) {
     fun startEntrance(ms: Long, style: KeyEntrance) {
         if (!ValueAnimator.areAnimatorsEnabled()) return
         entrance = style
-        if (style == KeyEntrance.TILES) seed = Random.nextInt()
+        seed = Random.nextInt()
         duration = ms
         // A cold input view can spend longer than the entrance itself in layout.
         pending = true
@@ -119,19 +119,23 @@ internal class KeyEffects(private val view: View) {
     /** Move only the painted face. Hit testing and accessibility use the final layout throughout. */
     fun transform(canvas: Canvas, key: Key, index: Int): Int {
         if (start < 0) return 0
+        val tile = KeyEffectTiming.tile(seed, index)
+        val side = KeyEffectTiming.hinge(tile)
         if (entrance == KeyEntrance.SLIDE) {
-            val offset = KeyEffectTiming.slide(
-                key.centerX / view.width.coerceAtLeast(1), key.top / view.height.coerceAtLeast(1),
-                now - start, duration
-            )
+            val distance = KeyEffectTiming.slide(tile, now - start, duration)
             val save = canvas.save()
-            canvas.translate(0f, key.height * offset)
+            // A face arriving from a neighbouring cell must never obscure that key.
+            canvas.clipRect(key.left, key.top, key.right, key.bottom)
+            when (side) {
+                0 -> canvas.translate(-key.width * distance, 0f)
+                1 -> canvas.translate(key.width * distance, 0f)
+                2 -> canvas.translate(0f, -key.height * distance)
+                else -> canvas.translate(0f, key.height * distance)
+            }
             return save
         }
-        val tile = KeyEffectTiming.tile(seed, index)
         val angle = KeyEffectTiming.angle(tile, now - start, duration)
         if (angle == 0f) return 0
-        val side = KeyEffectTiming.hinge(tile)
         val x = when (side) { 0 -> key.left; 1 -> key.right; else -> key.centerX }
         val y = when (side) { 2 -> key.top; 3 -> key.bottom; else -> key.centerY }
         val save = canvas.save()

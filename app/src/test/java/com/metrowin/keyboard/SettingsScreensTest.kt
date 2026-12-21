@@ -30,7 +30,10 @@ class SettingsScreensTest {
         val style = screen.findPreference<androidx.preference.ListPreference>(K.TILE_STYLE)!!
         val duration = screen.findPreference<Preference>(K.TILE_DURATION)!!
         screen.findPreference<androidx.preference.SwitchPreferenceCompat>(K.TURNSTILE)!!.isChecked = true
-        for ((value, expected) in listOf("whole" to KeyEntrance.WHOLE, "slide" to KeyEntrance.SLIDE, "tiles" to KeyEntrance.TILES)) {
+        for ((value, expected) in listOf(
+            "whole" to KeyEntrance.WHOLE, "slide" to KeyEntrance.SLIDE,
+            "whole_slide" to KeyEntrance.WHOLE_SLIDE, "tiles" to KeyEntrance.TILES
+        )) {
             assertTrue(style.findIndexOfValue(value) >= 0)
             assertTrue(style.callChangeListener(value))
             style.value = value

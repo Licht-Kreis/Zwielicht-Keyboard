@@ -3,15 +3,17 @@
     <string name="pref_tile_style">Animation style</string>
     <string-array name="tile_styles">
         <item>Turnstile · individual keys</item>
-        <item>Slide up · individual keys</item>
+        <item>Random slide · individual keys</item>
         <item>Turnstile · whole keyboard on page changes</item>
+        <item>Slide up · whole keyboard</item>
     </string-array>
     <string-array name="tile_style_values" translatable="false">
         <item>tiles</item>
         <item>slide</item>
         <item>whole</item>
+        <item>whole_slide</item>
     </string-array>
-    <string name="pref_tile_duration">Key entrance duration (ms)</string>
+    <string name="pref_tile_duration">Animation duration (ms)</string>
     <string name="cat_key_lighting">Key lighting</string>
     <string name="pref_key_ripple">Touch ripple</string>
     <string name="pref_key_ripple_summary">Spread a circle of light from your fingertip.</string>

@@ -189,7 +189,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     internal fun startTiles(duration: Long, style: KeyEntrance = KeyEntrance.TILES) {
-        if (style != KeyEntrance.WHOLE && !contrast && pointers.isEmpty() && !stickEngaged) {
+        if ((style == KeyEntrance.TILES || style == KeyEntrance.SLIDE) && !contrast && pointers.isEmpty() && !stickEngaged) {
             keyEffects.startEntrance(duration, style)
         }
     }

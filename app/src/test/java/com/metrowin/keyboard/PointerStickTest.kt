@@ -134,6 +134,54 @@ class PointerStickTest {
         assertTrue(snapshot().sameAs(resting))
     }
 
+    @Test fun wholeSlideMovesTheStripWithTheKeysAndAcceptsAnEarlyTap() {
+        val (view, spy, page) = setup()
+        val app = ApplicationProvider.getApplicationContext<KeyboardApp>()
+        val colors = com.metrowin.keyboard.theme.KeyboardTheme.resolve(app, app.prefs, true, null, 0)
+        view.setColors(colors)
+        (view.parent as android.view.ViewGroup).removeView(view)
+        val panel = com.metrowin.keyboard.ui.KeyboardPanel(view.context)
+        panel.setBackgroundColor(colors.background)
+        val strip = View(view.context).apply { setBackgroundColor(android.graphics.Color.MAGENTA) }
+        panel.addView(strip, 1080, 32)
+        panel.addView(view, 1080, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        panel.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST))
+        panel.layout(0, 0, 1080, panel.measuredHeight)
+        fun snapshot(): android.graphics.Bitmap {
+            val image = android.graphics.Bitmap.createBitmap(panel.width, panel.height, android.graphics.Bitmap.Config.ARGB_8888)
+            panel.draw(android.graphics.Canvas(image))
+            return image
+        }
+        val resting = snapshot()
+        val key = page.keys.first { it.type == KeyType.CHAR }
+        panel.slideUp(280)
+        snapshot()
+        SystemClock.sleep(90)
+        val moving = snapshot()
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            val dy = (0 until panel.height).first { moving.getPixel(8, it) == android.graphics.Color.MAGENTA }
+            assertTrue(dy > 0)
+            val x = (key.left + 4).toInt()
+            val y = view.top + key.centerY.toInt()
+            assertEquals(resting.getPixel(x, y), moving.getPixel(x, y + dy))
+        }
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(now, now, action, key.centerX, view.top + key.centerY, 0)
+            try { assertTrue(panel.dispatchTouchEvent(e)) } finally { e.recycle() }
+        }
+        assertEquals(listOf(key.label), spy.texts)
+        assertTrue(snapshot().sameAs(resting))
+        panel.slideUp(190)
+        snapshot()
+        SystemClock.sleep(200)
+        assertTrue(snapshot().sameAs(resting))
+        panel.slideUp(280)
+        panel.finishSlide()
+        assertTrue(snapshot().sameAs(resting))
+    }
+
     private fun touch(v: KeyboardView, action: Int, x: Float, y: Float) {
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, action, x, y, 0))

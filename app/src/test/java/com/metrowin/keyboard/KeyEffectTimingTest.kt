@@ -23,17 +23,29 @@ class KeyEffectTimingTest {
         }
     }
 
-    @Test fun slideMovesUpInOrderWithoutOvershooting() {
+    @Test fun randomSlidesKeepTheirOwnDirectionAndDelayAndFinishTogether() {
+        val keys = (0..40).map { Timing.tile(9, it) }
+        assertEquals(setOf(0, 1, 2, 3), keys.map(Timing::hinge).toSet())
+        assertTrue(keys.map { Timing.slide(it, 90, 280) }.distinct().size > 10)
         for (duration in listOf(120L, 190L, 280L, 500L)) {
-            val offsets = (0L..duration).map { Timing.slide(.5f, .5f, it, duration) }
-            assertTrue(offsets.first() in .5f..1f)
-            assertTrue(offsets.zipWithNext().all { (a, b) -> a >= b })
-            assertEquals(0f, offsets.last(), 0f)
-            val middle = duration / 2
-            assertTrue(Timing.slide(0f, 0f, middle, duration) < Timing.slide(1f, 0f, middle, duration))
-            assertTrue(Timing.slide(.5f, 0f, middle, duration) < Timing.slide(.5f, 1f, middle, duration))
+            for (tile in keys) {
+                val offsets = (0L..duration).map { Timing.slide(tile, it, duration) }
+                assertTrue(offsets.first() in .5f..1f)
+                assertTrue(offsets.zipWithNext().all { (a, b) -> a >= b })
+                assertEquals(0f, offsets.last(), 0f)
+                assertEquals(0f, Timing.slide(tile, 0, 0), 0f)
+            }
         }
-        assertEquals(0f, Timing.slide(0f, 0f, 0, 0), 0f)
+    }
+
+    @Test fun wholeSlideDeceleratesToRestWithoutOvershoot() {
+        val offsets = (0L..280L).map { Timing.panelSlide(it, 280) }
+        assertTrue(offsets.first() in .8f..0.99f)
+        val steps = offsets.zipWithNext { a, b -> a - b }
+        assertTrue(steps.all { it >= 0f })
+        assertTrue(steps.first() > steps.last())
+        assertEquals(0f, offsets.last(), 0f)
+        assertEquals(0f, Timing.panelSlide(0, 0), 0f)
     }
 
     @Test fun afterglowFadesFromReleaseAndWaveRepeats() {
