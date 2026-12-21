@@ -72,6 +72,31 @@ class PointerStickTest {
         return Triple(view, spy, page)
     }
 
+    @Test fun tappingDuringATileEntranceTypesOnceAndTheLightingFades() {
+        val (v, spy, page) = setup()
+        val app = ApplicationProvider.getApplicationContext<KeyboardApp>()
+        v.setColors(com.metrowin.keyboard.theme.KeyboardTheme.resolve(app, app.prefs, true, null, 0))
+        v.setKeyLighting(com.metrowin.keyboard.ui.KeyLighting(ripple = true, glow = true))
+        val key = page.keys.first { it.type == KeyType.CHAR }
+        fun snapshot(): android.graphics.Bitmap {
+            val bitmap = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bitmap))
+            return bitmap
+        }
+        val resting = snapshot()
+        v.startTiles(280)
+        val entering = snapshot()
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) assertFalse(entering.sameAs(resting))
+        touch(v, MotionEvent.ACTION_DOWN, key.centerX, key.centerY)
+        touch(v, MotionEvent.ACTION_UP, key.centerX, key.centerY)
+        assertEquals(listOf(key.label), spy.texts)
+        assertEquals(1f, v.alpha, 0f)
+        assertEquals(0f, v.rotationY, 0f)
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) assertFalse(snapshot().sameAs(resting))
+        pause(550)
+        assertTrue(snapshot().sameAs(resting))
+    }
+
     private fun touch(v: KeyboardView, action: Int, x: Float, y: Float) {
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, action, x, y, 0))

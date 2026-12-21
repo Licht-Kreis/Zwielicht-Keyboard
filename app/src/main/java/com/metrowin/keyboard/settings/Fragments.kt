@@ -242,6 +242,22 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
     }
 
     override fun setup() {
+        fun updateControls(changed: String? = null, value: Any? = null) {
+            val prefs = app.prefs
+            val rgb = if (changed == K.KEY_RGB) value as String else prefs.keyRgb
+            val glow = if (changed == K.KEY_GLOW) value == true else prefs.keyGlow
+            val tiles = if (changed == K.TILE_STYLE) value == "tiles" else prefs.tileTurnstile
+            findPreference<Preference>(K.TILE_DURATION)?.isVisible = tiles
+            findPreference<Preference>(K.KEY_WAVE)?.isVisible = rgb == "wave"
+            findPreference<Preference>(K.KEY_FADE)?.isVisible = glow || rgb == "reactive"
+        }
+        updateControls()
+        for (key in listOf(K.TILE_STYLE, K.KEY_RGB, K.KEY_GLOW)) {
+            findPreference<Preference>(key)?.setOnPreferenceChangeListener { _, value ->
+                updateControls(key, value)
+                true
+            }
+        }
         click("accent_pick") { showAccentDialog() }
         click("image_pick") { pickImage.launch("image/*") }
         click("image_remove") { BackgroundImage.remove(requireContext()); toast(R.string.removed) }

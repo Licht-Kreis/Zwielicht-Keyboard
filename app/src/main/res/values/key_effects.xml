@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_tile_style">Turnstile style</string>
+    <string-array name="tile_styles">
+        <item>Individual keys</item>
+        <item>Whole keyboard on page changes</item>
+    </string-array>
+    <string-array name="tile_style_values" translatable="false">
+        <item>tiles</item>
+        <item>whole</item>
+    </string-array>
+    <string name="pref_tile_duration">Key entrance duration (ms)</string>
+    <string name="cat_key_lighting">Key lighting</string>
+    <string name="pref_key_ripple">Touch ripple</string>
+    <string name="pref_key_ripple_summary">Spread a circle of light from your fingertip.</string>
+    <string name="pref_key_glow">Afterglow</string>
+    <string name="pref_key_glow_summary">Fade the key back to its usual colour after release. Uses your accent when RGB is off.</string>
+    <string name="pref_key_rgb">RGB lighting</string>
+    <string-array name="key_rgb_modes">
+        <item>Off</item>
+        <item>Static rainbow</item>
+        <item>Moving wave</item>
+        <item>Random colour per press</item>
+    </string-array>
+    <string-array name="key_rgb_values" translatable="false">
+        <item>off</item>
+        <item>rainbow</item>
+        <item>wave</item>
+        <item>reactive</item>
+    </string-array>
+    <string name="pref_key_light">Lighting intensity (%)</string>
+    <string name="pref_key_fade">Afterglow and random colour fade (ms)</string>
+    <string name="pref_key_wave">Wave cycle (seconds)</string>
+</resources>

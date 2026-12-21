@@ -38,6 +38,7 @@ object K {
     const val SYMBOLS_EMOJI = "symbols_hold_emoji"
     const val SPACE_TASK = "space_task"
     const val MULTI_LANG = "multi_language"
+    const val UPDATE_NOTICED = "update_noticed"
     const val UPDATE_AUTO = "update_auto"
     const val UPDATE_LAST = "update_last_check"          // time of the last look for an update, ms
     const val UPDATE_RELEASE = "update_release"          // the newer release the last look found, as JSON, "" = none
@@ -101,6 +102,14 @@ object K {
     const val MIC_BUTTON = "mic_button"                 // the microphone always at the far left of the bar, as on Windows Phone 10
     const val VOICE_STOP = "voice_stop"                 // what ends dictation: space_backspace, any (any key), never
     const val MORE_SUGGESTIONS = "more_suggestions"     // retain up to twelve candidates; swipe sideways for those not currently visible
+    const val TILE_STYLE = "tile_style"
+    const val TILE_DURATION = "tile_duration"
+    const val KEY_RIPPLE = "key_ripple"
+    const val KEY_GLOW = "key_glow"
+    const val KEY_RGB = "key_rgb"
+    const val KEY_LIGHT = "key_light"
+    const val KEY_FADE = "key_fade"
+    const val KEY_WAVE = "key_wave"
     const val TURNSTILE = "turnstile"                   // the keyboard swings in like a Windows Phone turnstile
     const val SETTINGS_ANIM = "settings_anim"           // the screens of the settings turn like Windows Phone pages
     const val LANGUAGE_KEY = "language_key"
@@ -208,6 +217,9 @@ class Prefs(context: Context) {
     val spaceTask get() = b(K.SPACE_TASK, true)
     val multiLanguage get() = b(K.MULTI_LANG, true)
     val updateAuto get() = b(K.UPDATE_AUTO, true)
+    var updateNoticed: Long
+        get() = sp.getLong(K.UPDATE_NOTICED, 0L)
+        set(v) { sp.edit().putLong(K.UPDATE_NOTICED, v).apply() }
     var updateLast: Long
         get() = sp.getLong(K.UPDATE_LAST, 0L)
         set(v) { sp.edit().putLong(K.UPDATE_LAST, v).apply() }
@@ -226,6 +238,14 @@ class Prefs(context: Context) {
     val micButton get() = b(K.MIC_BUTTON, false)
     val voiceStop get() = s(K.VOICE_STOP, "space_backspace")
     val moreSuggestions get() = b(K.MORE_SUGGESTIONS, true)
+    val tileTurnstile get() = s(K.TILE_STYLE, "tiles") == "tiles"
+    val tileDuration get() = i(K.TILE_DURATION, 280).coerceIn(120, 500)
+    val keyRipple get() = b(K.KEY_RIPPLE, false)
+    val keyGlow get() = b(K.KEY_GLOW, false)
+    val keyRgb get() = s(K.KEY_RGB, "off")
+    val keyLight get() = i(K.KEY_LIGHT, 65).coerceIn(0, 100)
+    val keyFade get() = i(K.KEY_FADE, 420).coerceIn(100, 1200)
+    val keyWave get() = i(K.KEY_WAVE, 6).coerceIn(2, 15)
     val turnstile get() = b(K.TURNSTILE, false)
     val settingsAnimations get() = b(K.SETTINGS_ANIM, true)
     val languageKey get() = b(K.LANGUAGE_KEY, true)

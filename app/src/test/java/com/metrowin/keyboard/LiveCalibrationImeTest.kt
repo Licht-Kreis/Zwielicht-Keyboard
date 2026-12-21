@@ -50,7 +50,7 @@ class LiveCalibrationImeTest {
     @Before fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         // The service preloads every enabled dictionary during onCreate.
-        app.prefs.sp.edit().clear().putString(K.LANGUAGES, "it").putString(K.CURRENT_LANGUAGE, "it").commit()
+        app.prefs.sp.edit().clear().putLong(K.UPDATE_LAST, System.currentTimeMillis()).putString(K.LANGUAGES, "it").putString(K.CURRENT_LANGUAGE, "it").commit()
         val service = Robolectric.buildService(TestIME::class.java).create()
         controller = service
         ime = service.get()

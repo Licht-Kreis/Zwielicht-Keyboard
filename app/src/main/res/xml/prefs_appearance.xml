@@ -7,7 +7,17 @@
     <SwitchPreferenceCompat android:key="dynamic_color" android:title="@string/pref_dynamic_title" android:summary="@string/pref_dynamic_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="oled_black" android:title="@string/pref_oled_title" android:summary="@string/pref_oled_summary" android:defaultValue="false" />
     <SwitchPreferenceCompat android:key="turnstile" android:title="@string/pref_turnstile_title" android:summary="@string/pref_turnstile_summary" android:defaultValue="false" />
+    <ListPreference android:key="tile_style" android:title="@string/pref_tile_style" android:dependency="turnstile" android:entries="@array/tile_styles" android:entryValues="@array/tile_style_values" android:defaultValue="tiles" app:useSimpleSummaryProvider="true" />
+    <SeekBarPreference android:key="tile_duration" android:title="@string/pref_tile_duration" android:dependency="turnstile" android:defaultValue="280" android:max="500" app:min="120" app:seekBarIncrement="10" app:showSeekBarValue="true" />
     <SwitchPreferenceCompat android:key="settings_anim" android:title="@string/pref_settings_anim_title" android:summary="@string/pref_settings_anim_summary" android:defaultValue="true" />
+    <PreferenceCategory android:title="@string/cat_key_lighting">
+        <SwitchPreferenceCompat android:key="key_ripple" android:title="@string/pref_key_ripple" android:summary="@string/pref_key_ripple_summary" android:defaultValue="false" />
+        <SwitchPreferenceCompat android:key="key_glow" android:title="@string/pref_key_glow" android:summary="@string/pref_key_glow_summary" android:defaultValue="false" />
+        <ListPreference android:key="key_rgb" android:title="@string/pref_key_rgb" android:entries="@array/key_rgb_modes" android:entryValues="@array/key_rgb_values" android:defaultValue="off" app:useSimpleSummaryProvider="true" />
+        <SeekBarPreference android:key="key_light" android:title="@string/pref_key_light" android:defaultValue="65" android:max="100" app:min="0" app:showSeekBarValue="true" />
+        <SeekBarPreference android:key="key_fade" android:title="@string/pref_key_fade" android:defaultValue="420" android:max="1200" app:min="100" app:seekBarIncrement="20" app:showSeekBarValue="true" />
+        <SeekBarPreference android:key="key_wave" android:title="@string/pref_key_wave" android:defaultValue="6" android:max="15" app:min="2" app:showSeekBarValue="true" />
+    </PreferenceCategory>
     <PreferenceCategory android:title="@string/cat_picture">
         <SwitchPreferenceCompat android:key="image_background" android:title="@string/pref_image_bg_title" android:summary="@string/pref_image_bg_summary" android:defaultValue="false" />
         <Preference android:key="image_pick" android:title="@string/pref_image_pick_title" android:summary="@string/pref_image_pick_summary" />

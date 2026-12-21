@@ -302,6 +302,9 @@ class SuggestionBar(context: Context) : View(context) {
     internal fun stripScrollsForTest() = canScroll
     internal fun fadingForTest() = fadeAnim != null
 
+    internal fun statusForTest() = status
+    internal fun canOfferUpdate() = !collapsed && !voiceActive && status == null && !toolsOpen && !trackingCursor
+    internal fun hasStatus(text: String) = status === text
     fun setStatus(text: String?) { status = text; invalidate() }
 
     /** Enables the optional compass; disabling it animates back to the ordinary suggestion bar. */

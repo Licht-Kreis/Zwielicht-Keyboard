@@ -54,6 +54,78 @@ class ImeTest {
         idle()
     }
 
+    private fun cacheNewVersion() {
+        val filename = "Zwielicht-Keyboard-99.1S.apk"
+        app.prefs.updateRelease = com.metrowin.keyboard.update.Release(
+            "v99.1S", "99.1S", "2099-01-01", "",
+            com.metrowin.keyboard.update.Repo.DOWNLOADS + "v99.1S/" + filename, filename, 1L, null
+        ).toJson()
+    }
+
+    @Test fun aNewVersionIsShownOnTheBarOnceAndTypingClearsIt() {
+        cacheNewVersion()
+        start()
+        assertTrue(ime.suggestionBar!!.statusForTest()!!.contains("99.1S"))
+        type("a")
+        assertNull(ime.suggestionBar!!.statusForTest())
+        start()
+        assertNull(ime.suggestionBar!!.statusForTest())
+    }
+
+    @Test fun privateEditorsNeverConsumeNoticesAndTimeoutPreservesOtherStatus() {
+        cacheNewVersion()
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        assertNull(ime.suggestionBar!!.statusForTest())
+        app.prefs.sp.edit().putBoolean(K.INCOGNITO, true).commit()
+        start()
+        assertNull(ime.suggestionBar!!.statusForTest())
+        assertEquals(0L, app.prefs.updateNoticed)
+        app.prefs.sp.edit().putBoolean(K.INCOGNITO, false).commit()
+        start()
+        assertNotNull(ime.suggestionBar!!.statusForTest())
+        ime.suggestionBar!!.setStatus("Search")
+        ShadowLooper.idleMainLooper(7, TimeUnit.SECONDS)
+        assertEquals("Search", ime.suggestionBar!!.statusForTest())
+    }
+
+    @Test fun updateNoticeExpiresAndCanOpenSettingsAfterTheCooldown() {
+        cacheNewVersion()
+        start()
+        assertNotNull(ime.suggestionBar!!.statusForTest())
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+        assertNull(ime.suggestionBar!!.statusForTest())
+        app.prefs.updateNoticed = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(7)
+        start()
+        ime.onStatusTap()
+        assertNull(ime.suggestionBar!!.statusForTest())
+        assertEquals(com.metrowin.keyboard.settings.SettingsActivity::class.java.name,
+            shadowOf(app).nextStartedActivity.component!!.className)
+    }
+
+    @Test fun passwordFieldLeavesNoLightingAfterRelease() {
+        app.prefs.sp.edit().putBoolean(K.KEY_GLOW, true).putBoolean(K.KEY_RIPPLE, true)
+            .putString(K.KEY_RGB, "reactive").commit()
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val kb = ime.keyboardView!!
+        kb.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        kb.layout(0, 0, 1080, kb.measuredHeight)
+        val pos = kb.letterCenters().getValue('a')
+        fun face(): android.graphics.Bitmap {
+            val image = android.graphics.Bitmap.createBitmap(kb.width, kb.height, android.graphics.Bitmap.Config.ARGB_8888)
+            kb.draw(android.graphics.Canvas(image))
+            return android.graphics.Bitmap.createBitmap(image, pos.x.toInt() - 10, pos.y.toInt() - 10, 20, 20)
+        }
+        val original = face()
+        val now = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val event = android.view.MotionEvent.obtain(now, now, action, pos.x, pos.y, 0)
+            kb.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        assertEquals("a", text.lowercase())
+        assertTrue(original.sameAs(face()))
+    }
+
     @After fun tearDown() {
         // onDestroy unregisters listeners and shuts down the IME's background executors.
         controller?.destroy()
@@ -63,7 +135,7 @@ class ImeTest {
     @Before fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         // The service preloads every enabled dictionary during onCreate.
-        app.prefs.sp.edit().clear().putString(K.LANGUAGES, "it").putString(K.CURRENT_LANGUAGE, "it").commit()
+        app.prefs.sp.edit().clear().putLong(K.UPDATE_LAST, System.currentTimeMillis()).putString(K.LANGUAGES, "it").putString(K.CURRENT_LANGUAGE, "it").commit()
         val service = Robolectric.buildService(TestIME::class.java).create()
         controller = service
         ime = service.get()

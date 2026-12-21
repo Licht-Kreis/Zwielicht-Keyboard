@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Turnstile** — Individual keys swing in from four directions with a small stagger. The first touch finishes the entrance immediately. The classic whole-keyboard transition remains available for page changes.
+- **Key lighting** — Combine a touch ripple and fading afterglow with a static rainbow, moving wave or random colour per press. Adjust brightness and timing under Appearance. High contrast disables lighting. Password and private fields suppress press effects.
+- **Update notices (MetroWin 26.3.3S)** — Tap the suggestion bar notice to open settings. It lasts six seconds and appears at most once every six hours. Password and private fields are excluded. Opening the keyboard can start an overdue automatic check.
+
 - **Release versions:** stable releases now follow the upstream calendar format (`YY.MS`, then `YY.M.2S`, `YY.M.3S`, and so on). The version and Android versionCode are generated automatically from release tags. Release APKs are named `Zwielicht-Keyboard-<version>.apk`.
 - **Zwielicht Keyboard:** the app and repository are rebranded. The Android application ID is `com.zwielicht.keyboard`; the existing Kotlin namespace `com.metrowin.keyboard` and source paths are intentionally retained to avoid a package-wide migration.
 - **Updates:** the in-app updater now checks `Licht-Kreis/Zwielicht-Keyboard` and prefers `Zwielicht-Keyboard` release assets, while still recognising older MetroWin-named APKs from releases published before the rename.

@@ -179,6 +179,21 @@ class KeyboardView(context: Context) : View(context) {
     private var wantTouch = true                 // the correction is on: the tap positions are worth working out
     private var wantLive = false                 // live calibration is on: each letter tap is reported raw
 
+    private val keyEffects = KeyEffects(this)
+    private var lighting = false
+
+    internal fun setKeyLighting(options: KeyLighting) {
+        lighting = options.intensity > 0 && (options.ripple || options.glow || options.rgb != "off")
+        keyEffects.configure(options)
+    }
+
+    internal fun startTiles(duration: Long) {
+        if (!contrast && pointers.isEmpty() && !stickEngaged) keyEffects.turn(duration)
+    }
+
+    internal fun stopTiles() = keyEffects.stopTurn()
+    internal fun clearEffects() = keyEffects.clear()
+
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -283,7 +298,7 @@ class KeyboardView(context: Context) : View(context) {
 
     // --- configuration ----------------------------------------------------------------------------------------------
 
-    fun setPage(p: KeyboardPage) { page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
+    fun setPage(p: KeyboardPage) { if (page !== p) clearEffects(); page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
     fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
     /**
@@ -369,6 +384,7 @@ class KeyboardView(context: Context) : View(context) {
     fun setWantLive(on: Boolean) { wantLive = on }
     /** Touch and drawing options that are not part of the page: text size in percent, shortest touch in ms, preview on digits, high contrast. (The split halves are [setSplit].) */
     fun setExtras(textPercent: Int, minTouchMs: Int, previewDigits: Boolean, contrast: Boolean) {
+        if (contrast && !this.contrast) clearEffects()
         this.textScale = textPercent / 100f; this.minTouchMs = minTouchMs.toLong(); this.previewDigits = previewDigits; this.contrast = contrast
         invalidate()
     }
@@ -674,7 +690,19 @@ class KeyboardView(context: Context) : View(context) {
         val p = page ?: return
         drawBackground(canvas, c)
         val corner = dp(c.cornerDp)
-        for (k in p.keys) drawKey(canvas, k, c, corner)
+        val effects = !contrast && (lighting || keyEffects.turning)
+        if (effects) keyEffects.frame()
+        if (effects && keyEffects.turning) {
+            for (index in p.keys.indices) {
+                val k = p.keys[index]
+                val save = keyEffects.transform(canvas, k, index)
+                drawKey(canvas, k, c, corner)
+                if (save != 0) canvas.restoreToCount(save)
+            }
+        } else {
+            for (k in p.keys) drawKey(canvas, k, c, corner)
+        }
+        if (effects && !stickEngaged) keyEffects.schedule()
         if (!contrast && cursorDimProgress > 0.001f) drawCursorDim(canvas, p, corner)
         stick.draw(canvas, c)
         drawPopup(canvas, c)
@@ -721,6 +749,7 @@ class KeyboardView(context: Context) : View(context) {
         else rect.set(k.left, k.top, k.right, k.bottom)
         keyPaint.color = fill
         canvas.drawRoundRect(rect, corner, corner, keyPaint)
+        if (lighting && !contrast) keyEffects.face(canvas, k, rect, corner, c, pressed)
         if ((c.strokeDp > 0f || contrast) && !pressed) {
             strokePaint.color = if (contrast) c.text else c.stroke; strokePaint.strokeWidth = dp(if (contrast) 1.6f else c.strokeDp)
             canvas.drawRoundRect(rect, corner, corner, strokePaint)
@@ -948,6 +977,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun down(id: Int, x: Float, y: Float) {
+        stopTiles()
         // The stick has the corner where four keys meet; not while the SpaceTask menu is open over the keys.
         // A modifier must never type, repeat Backspace or open a popup.
         if (stickEngaged && cursorCompassEnabled) {
@@ -968,6 +998,7 @@ class KeyboardView(context: Context) : View(context) {
         val p = Pointer(id, key, x, y)
         p.path += SwipePoint(x, y)
         pointers[id] = p
+        if (lighting && !contrast) keyEffects.press(key, x, y)
         listener?.onPress(key)
         when (key.type) {
             KeyType.BACKSPACE -> {
@@ -1078,6 +1109,7 @@ class KeyboardView(context: Context) : View(context) {
         if (swipeEnabled && start.type == KeyType.CHAR && start.label.length == 1 && start.label[0].isLetter() && !p.longFired &&
             travelled > maxOf(start.width, dp(34f)) * 0.95f
         ) {
+            p.key?.let { keyEffects.release(it, true) }
             p.swiping = true
             p.key = null
             invalidate()
@@ -1085,7 +1117,14 @@ class KeyboardView(context: Context) : View(context) {
         }
         // Slide to another key: the highlight follows the finger and the key under it at release is the one typed.
         val under = keyAt(x, y)
-        if (under !== p.key && start.type != KeyType.BACKSPACE) { p.key = under; invalidate() }
+        if (under !== p.key && start.type != KeyType.BACKSPACE) {
+            if (lighting && !contrast) {
+                p.key?.let { keyEffects.release(it, true) }
+                if (under != null) keyEffects.press(under, x, y)
+            }
+            p.key = under
+            invalidate()
+        }
     }
 
     private fun up(id: Int, x: Float, y: Float, cancel: Boolean) {
@@ -1095,6 +1134,8 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (stick.end(id)) return
         val p = pointers.remove(id) ?: return
+        if (lighting) p.key?.let { keyEffects.release(it, cancel || p.cursorMoved || p.slid || p.longFired ||
+            (minTouchMs > 0 && SystemClock.uptimeMillis() - p.downTime < minTouchMs)) }
         p.repeat?.let { removeCallbacks(it) }
         p.longRun?.let { removeCallbacks(it) }
         if (taskPointer === p) {
@@ -1145,6 +1186,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        clearEffects()
         stick.detach()
         cursorDimAnim?.let { cursorDimAnim = null; it.cancel() }
         cursorDimProgress = 0f
