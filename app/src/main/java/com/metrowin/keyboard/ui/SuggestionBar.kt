@@ -780,13 +780,13 @@ class SuggestionBar(context: Context) : View(context) {
         val bw = buttonWidth()
         if (micShown()) {
             if (pressedIndex == MIC) highlight(canvas, c, 0f, bw)
-            icon.color = if (voiceActive) c.accent else c.text
+            icon.color = if (voiceActive) c.accentInk else c.text
             Icons.draw(canvas, Icon.MIC, bw / 2f, h / 2f, h * 0.42f, icon)
         }
         if (menuShown()) {
             val ml = menuLeft()
             if (pressedIndex == LEFT) highlight(canvas, c, ml, ml + bw)
-            icon.color = if (toolsOpen) c.accent else c.subtle
+            icon.color = if (toolsOpen) c.accentInk else c.subtle
             Icons.draw(canvas, Icon.ELLIPSIS, ml + bw / 2f, h / 2f, h * 0.42f, icon)
         }
 
@@ -794,6 +794,10 @@ class SuggestionBar(context: Context) : View(context) {
         val q = quick
         if (q != null) {
             val qx = width - bw
+            if (c.fluent) {
+                fill.color = c.key
+                canvas.drawRoundRect(qx+dp(3f), dp(5f), width-dp(4f), h-dp(5f), dp(8f), dp(8f), fill)
+            }
             if (pressedIndex == QUICK) highlight(canvas, c, qx, width.toFloat())
             icon.color = c.text
             Icons.draw(canvas, q.icon, qx + bw / 2f, h / 2f, h * 0.42f, icon)
@@ -833,8 +837,7 @@ class SuggestionBar(context: Context) : View(context) {
 
     private fun tint(c: KeyboardColors, s: Slot, alpha: Float): Int {
         // The word space will insert is in the accent colour, unless that colour would not read on this bar.
-        val readable = ColorMath.luminance(c.accent).let { abs(it - ColorMath.luminance(c.bar)) > 0.12 }
-        val base = if (s.best && readable) c.accent else c.text
+        val base = if (s.best) c.accentInk else c.text
         val a = alpha * intro
         return if (a >= 0.99f) base else ColorMath.withAlpha(base, (a * 255f).toInt())
     }
@@ -868,6 +871,10 @@ class SuggestionBar(context: Context) : View(context) {
             val soft = if (seen >= 0.999f) 1f else seen * seen
             val cx = left + ws[i] / 2f
             val room = ws[i] - PAD
+            if (c.fluent && s?.best == true && !c.highContrast && ws[i] > dp(10f)) {
+                fill.color = ColorMath.withAlpha(c.accentInk, (0x1d * soft * intro).toInt())
+                canvas.drawRoundRect(left+dp(3f), dp(5f), right-dp(3f), h-dp(7f), dp(9f), dp(9f), fill)
+            }
             if (s != null && pressedIndex == i) highlight(canvas, c, left, right)
             if (g != null) { val a = ghostAlpha(item.primary) * soft; if (a > 0.01f) drawText(canvas, shown(g), cx, h / 2f, room, tint(c, g, a), g.best, g.phrase, preserveWholeText = true) }
             if (s != null) {
@@ -955,7 +962,8 @@ class SuggestionBar(context: Context) : View(context) {
 
     private fun highlight(canvas: Canvas, c: KeyboardColors, left: Float, right: Float) {
         fill.color = ColorMath.withAlpha(c.text, 0x22)
-        canvas.drawRect(left, 0f, right, height.toFloat(), fill)
+        if (c.fluent) canvas.drawRoundRect(left+dp(2f), dp(3f), right-dp(2f), height-dp(3f), dp(8f), dp(8f), fill)
+        else canvas.drawRect(left, 0f, right, height.toFloat(), fill)
     }
 
     private fun drawText(

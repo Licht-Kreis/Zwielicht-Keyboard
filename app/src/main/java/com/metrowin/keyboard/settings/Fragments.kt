@@ -53,6 +53,28 @@ abstract class BaseFragment(private val xml: Int, private val title: Int) : Pref
             holder.itemView.setPadding(ctx.dp(24f).toInt(), holder.itemView.paddingTop, ctx.dp(24f).toInt(), holder.itemView.paddingBottom)
             val titleView = holder.findViewById(android.R.id.title) as? TextView
             val summaryView = holder.findViewById(android.R.id.summary) as? TextView
+            val palette = SurfaceUi.palette(ctx)
+            if (palette.fluent) {
+                val category = item is PreferenceCategory
+                val side = ctx.dp(16f).toInt()
+                val gap = ctx.dp(2f).toInt()
+                val row = holder.itemView
+                (row.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.setMargins(side, gap, side, gap)
+                row.setPadding(if (category) gap else side, if (category) side else gap, side, gap)
+                if (!category) {
+                    row.minimumHeight = ctx.dp(60f).toInt()
+                    row.background = SurfaceUi.card(ctx, palette)
+                    row.alpha = if (item?.isEnabled == false) 0.55f else 1f
+                }
+                titleView?.apply {
+                    setSingleLine(false)
+                    typeface = Fonts.semibold(ctx)
+                    textSize = if (category) 14f else 16f
+                    setTextColor(if (category) palette.accentInk else palette.text)
+                }
+                summaryView?.apply { typeface = Fonts.regular(ctx); textSize = 13f; setTextColor(palette.subtle) }
+                return
+            }
             if (item is PreferenceCategory) {
                 titleView?.apply { text = text.toString().uppercase(); typeface = Fonts.semibold(ctx); textSize = 13f; setTextColor(MetroUi.accent(ctx)) }
             } else {
@@ -101,8 +123,13 @@ abstract class BaseFragment(private val xml: Int, private val title: Int) : Pref
         val ctx = requireContext().applicationContext
         io.execute {
             val r = work()
-            android.os.Handler(ctx.mainLooper).post { if (isAdded) done(r) }
+            android.os.Handler(ctx.mainLooper).post { if (isAdded && view != null) done(r) }
         }
+    }
+
+    override fun onDestroy() {
+        io.shutdown()
+        super.onDestroy()
     }
 
     protected fun chooseOne(titleRes: Int, labels: List<String>, onPick: (Int) -> Unit) {
@@ -259,6 +286,22 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
                 true
             }
         }
+        fun showSchedule(enabled: Boolean) {
+            findPreference<Preference>(K.DARK_FROM)?.isVisible = enabled
+            findPreference<Preference>(K.DARK_TO)?.isVisible = enabled
+        }
+        showSchedule(app.prefs.themeMode == "schedule")
+        findPreference<Preference>(K.THEME_MODE)?.setOnPreferenceChangeListener { _, value ->
+            showSchedule(value == "schedule")
+            true
+        }
+        findPreference<Preference>(K.DYNAMIC_COLOR)?.apply {
+            isVisible = app.prefs.themeStyle == "fluent" && Build.VERSION.SDK_INT >= 31
+            setOnPreferenceChangeListener { _, next ->
+                if (next == true) app.prefs.sp.edit().remove(K.CUSTOM_ACCENT).apply()
+                true
+            }
+        }
         click("accent_pick") { showAccentDialog() }
         click("image_pick") { pickImage.launch("image/*") }
         click("image_remove") { BackgroundImage.remove(requireContext()); toast(R.string.removed) }
@@ -283,11 +326,13 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
     private fun showAccentDialog() {
         val ctx = requireContext()
         val d = ctx.resources.displayMetrics.density
-        val grid = GridLayout(ctx).apply { columnCount = 5; setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), 0) }
+        val grid = GridLayout(ctx).apply { columnCount = ((ctx.resources.configuration.screenWidthDp - 84) / 54).coerceIn(3, 5); setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), 0) }
         val dialog = AlertDialog.Builder(ctx).setTitle(R.string.accent_dialog_title).setView(grid)
             .setNeutralButton(R.string.accent_custom, null).setNegativeButton(R.string.accent_reset, null).create()
         Accents.metro.forEachIndexed { i, color ->
             val dot = android.view.View(ctx).apply {
+                contentDescription = Accents.names[i]
+                isFocusable = true
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
                 setOnClickListener {
                     app.prefs.sp.edit().putInt(K.ACCENT_INDEX, i).putInt(K.CUSTOM_ACCENT, 0).putBoolean(K.DYNAMIC_COLOR, false).apply()
@@ -303,12 +348,12 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
                     .setPositiveButton(R.string.ok) { _, _ ->
                         val parsed = runCatching { Color.parseColor(input.text.toString().trim().let { if (it.startsWith("#")) it else "#$it" }) }.getOrNull()
                         if (parsed == null) toast(R.string.accent_invalid) else {
-                            app.prefs.sp.edit().putInt(K.CUSTOM_ACCENT, parsed or 0xFF000000.toInt()).apply(); dialog.dismiss()
+                            app.prefs.sp.edit().putInt(K.CUSTOM_ACCENT, parsed or 0xFF000000.toInt()).putBoolean(K.DYNAMIC_COLOR, false).apply(); dialog.dismiss()
                         }
                     }.setNegativeButton(R.string.cancel, null).show()
             }
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                app.prefs.sp.edit().putInt(K.CUSTOM_ACCENT, 0).putBoolean(K.DYNAMIC_COLOR, true).apply(); dialog.dismiss()
+                app.prefs.sp.edit().remove(K.CUSTOM_ACCENT).remove(K.ACCENT_INDEX).putBoolean(K.DYNAMIC_COLOR, false).apply(); dialog.dismiss()
             }
         }
         dialog.show()
@@ -316,9 +361,6 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
 }
 
 class SizeFragment : BaseFragment(R.xml.prefs_size, R.string.screen_size) {
-    // The preview redraws as soon as a slider or switch changes.
-    private val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> findPreference<KeyboardPreview>("size_preview")?.refresh() }
-
     override fun setup() {
         click("size_try") { startActivity(Intent(requireContext(), TestActivity::class.java)) }
         click("size_calibrate") { startActivity(Intent(requireContext(), CalibrationActivity::class.java)) }
@@ -326,8 +368,6 @@ class SizeFragment : BaseFragment(R.xml.prefs_size, R.string.screen_size) {
             app.prefs.sp.edit().remove(K.CALIB_BIAS).remove(K.CALIB_BIAS_LAND).remove(K.CALIB_SIGMA).remove(K.CALIB_LIVE).remove(K.CALIB_LIVE_LAND).apply(); toast(R.string.calib_reset_done)
         }
     }
-    override fun onStart() { super.onStart(); app.prefs.sp.registerOnSharedPreferenceChangeListener(listener) }
-    override fun onStop() { app.prefs.sp.unregisterOnSharedPreferenceChangeListener(listener); super.onStop() }
 }
 
 class TypingFragment : BaseFragment(R.xml.prefs_typing, R.string.screen_typing) {
@@ -354,11 +394,13 @@ class TypingFragment : BaseFragment(R.xml.prefs_typing, R.string.screen_typing) 
     private fun showStickColorDialog() {
         val ctx = requireContext()
         val d = ctx.resources.displayMetrics.density
-        val grid = GridLayout(ctx).apply { columnCount = 5; setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), 0) }
+        val grid = GridLayout(ctx).apply { columnCount = ((ctx.resources.configuration.screenWidthDp - 84) / 54).coerceIn(3, 5); setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), 0) }
         val dialog = AlertDialog.Builder(ctx).setTitle(R.string.stick_color_dialog_title).setView(grid)
             .setNeutralButton(R.string.accent_custom, null).setNegativeButton(R.string.cancel, null).create()
-        Accents.metro.forEach { color ->
+        Accents.metro.forEachIndexed { i, color ->
             val dot = android.view.View(ctx).apply {
+                contentDescription = Accents.names[i]
+                isFocusable = true
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
                 setOnClickListener { app.prefs.sp.edit().putInt(K.STICK_COLOR, color or 0xFF000000.toInt()).apply(); dialog.dismiss() }
             }

@@ -47,7 +47,7 @@ object Turnstile {
 
     /** Whether the animations are wanted: the setting, and the system's own animation scale not at zero. */
     fun enabled(c: Context): Boolean =
-        KeyboardApp.of(c).prefs.settingsAnimations &&
+        KeyboardApp.of(c).prefs.settingsAnimations && !KeyboardApp.of(c).prefs.highContrast &&
             Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
 
     /** An animator for one movement; the target is given later (by the fragment manager) or with [ObjectAnimator.setTarget]. */
@@ -72,6 +72,15 @@ object Turnstile {
         }
         // Without animations the fragment manager's own fade must not take over either: an animator that ends at once.
         if (!enabled(c)) return ObjectAnimator.ofFloat<View>(null, Turn(Curve(Kind.FORWARD_IN)), 1f, 1f).apply { duration = 0L }
+        if (SurfaceUi.palette(c).fluent) {
+            val move = c.resources.displayMetrics.density * (if (forward) 18f else -18f)
+            val fade = android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, if (enter) 0f else 1f, if (enter) 1f else 0f)
+            val slide = android.animation.PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, if (enter) move else 0f, if (enter) 0f else -move)
+            return ObjectAnimator.ofPropertyValuesHolder(null as Any?, fade, slide).apply {
+                duration = if (enter) 210L else 130L
+                interpolator = android.view.animation.DecelerateInterpolator()
+            }
+        }
         val kind = when {
             forward && enter -> Kind.FORWARD_IN
             forward -> Kind.FORWARD_OUT
@@ -89,6 +98,11 @@ object Turnstile {
     /** The whole of a screen swinging in, as when the app opens. */
     fun playIn(c: Context, view: View) {
         if (!enabled(c)) return
+        if (SurfaceUi.palette(c).fluent) {
+            view.translationY = c.resources.displayMetrics.density * 14f
+            view.animate().translationY(0f).setDuration(220L).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            return
+        }
         animator(Kind.FORWARD_IN).apply {
             setTarget(view)
             addListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(animation: Animator) = rest(view) })
@@ -148,6 +162,7 @@ object Navigation {
      * the first that the first is still turning is ignored: a double tap must not open the screen twice.
      */
     fun open(fm: FragmentManager, fragment: Fragment): Boolean {
+        if (fm.isStateSaved || fm.isDestroyed) return false
         val now = SystemClock.uptimeMillis()
         val before = last[fm]
         if (before != null && now >= before && now - before < 650L) return false

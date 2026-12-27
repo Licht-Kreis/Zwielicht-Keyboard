@@ -25,16 +25,33 @@ class IconButton(context: Context, private val icon: Icon?, var text: String? = 
     var colors: KeyboardColors? = null
     var highlighted = false
     var onClick: (() -> Unit)? = null
+        set(value) { field = value; isClickable = value != null || onRepeat != null; isFocusable = isClickable }
+    override fun performClick(): Boolean {
+        if (!isEnabled) return false
+        if (super.performClick()) return true
+        (onClick ?: onRepeat ?: return false).invoke()
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(repeat)
+        down = false
+        super.onDetachedFromWindow()
+    }
     var onRepeat: (() -> Unit)? = null
+        set(value) { field = value; isClickable = value != null || onClick != null; isFocusable = isClickable }
     private var down = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val repeat = object : Runnable { override fun run() { if (down) { onRepeat?.invoke(); postDelayed(this, 50) } } }
 
     override fun onDraw(canvas: Canvas) {
         val c = colors ?: return
-        if (highlighted) { paint.color = ColorMath.withAlpha(c.accent, 0x55); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint) }
-        if (down) { paint.color = ColorMath.withAlpha(c.text, 0x22); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint) }
-        paint.color = if (highlighted) c.accent else c.text
+        if (highlighted || down) {
+            paint.color = ColorMath.withAlpha(if (down) c.text else c.accent, if (down || c.fluent) 0x22 else 0x55)
+            if (c.fluent) canvas.drawRoundRect(dp(2f), dp(4f), width-dp(2f), height-dp(4f), dp(8f), dp(8f), paint)
+            else canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        }
+        paint.color = if (highlighted) c.accentInk else c.text
         if (icon != null) Icons.draw(canvas, icon, width / 2f, height / 2f, minOf(width, height) * 0.46f, paint)
         else text?.let { t ->
             paint.typeface = Fonts.regular(context)
@@ -52,7 +69,7 @@ class IconButton(context: Context, private val icon: Icon?, var text: String? = 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { down = true; invalidate(); if (onRepeat != null) { onRepeat?.invoke(); postDelayed(repeat, 380) } }
-            MotionEvent.ACTION_UP -> { val was = down; down = false; removeCallbacks(repeat); invalidate(); if (was && onRepeat == null && e.x in 0f..width.toFloat() && e.y in 0f..height.toFloat()) onClick?.invoke() }
+            MotionEvent.ACTION_UP -> { val was = down; down = false; removeCallbacks(repeat); invalidate(); if (was && onRepeat == null && e.x in 0f..width.toFloat() && e.y in 0f..height.toFloat()) performClick() }
             MotionEvent.ACTION_CANCEL -> { down = false; removeCallbacks(repeat); invalidate() }
         }
         return true
@@ -209,7 +226,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
         // The star puts the emoji among the favourites (or takes it out); the tones that follow are remembered for it.
         val fav = listener?.isFavorite(emoji) == true
         row.addView(TextView(context).apply {
-            text = if (fav) "★" else "☆"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(colors?.accent ?: 0xFFFFFFFF.toInt())
+            text = if (fav) "★" else "☆"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(colors?.accentInk ?: 0xFFFFFFFF.toInt())
             setPadding(dp(8f).toInt(), dp(4f).toInt(), dp(8f).toInt(), dp(4f).toInt())
             setOnClickListener { listener?.onFavorite(emoji); pop.dismiss() }
         })

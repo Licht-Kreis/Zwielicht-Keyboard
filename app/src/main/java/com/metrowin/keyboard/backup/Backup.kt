@@ -143,6 +143,7 @@ object Backup {
                 }
             }
             edit.commit()
+            KeyboardApp.of(c).prefs.migrateTheme()
             KeyboardApp.of(c).reloadEngines()
             return prefs.length()
         } finally {

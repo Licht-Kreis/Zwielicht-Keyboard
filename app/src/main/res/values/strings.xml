@@ -56,12 +56,12 @@
     <string name="import_failed">That file could not be used</string>
     <string name="import_layout_done">Layout \"%1$s\" added</string>
     <string name="removed">Removed</string>
-    <string name="pref_theme_style_title">Look</string>
+    <string name="pref_theme_style_title">Theme</string>
     <string name="pref_theme_mode_title">Dark or light</string>
     <string name="pref_accent_title">Accent colour</string>
     <string name="pref_accent_summary">The 20 Windows Phone colours, or your own</string>
     <string name="pref_dynamic_title">Colours from the wallpaper</string>
-    <string name="pref_dynamic_summary">Modern Droid only, Android 12 or newer: use the system palette</string>
+    <string name="pref_dynamic_summary">Use the Android wallpaper palette in Fluent</string>
     <string name="pref_oled_title">Pure black</string>
     <string name="pref_oled_summary">Darkest background, saves battery on OLED screens</string>
     <string name="cat_picture">Your picture</string>
@@ -253,14 +253,12 @@
     <string name="cancel">Cancel</string>
     <string name="pref_space_cursor_summary">Hold and slide left or right on the space bar. Not while the pointing stick is on.</string>
     <string-array name="theme_style_names">
-        <item>Classic (flat Windows Phone)</item>
-        <item>Modern Glass</item>
-        <item>Modern Droid</item>
+        <item>Metro</item>
+        <item>Fluent</item>
     </string-array>
-    <string-array name="theme_style_values">
-        <item>classic</item>
-        <item>glass</item>
-        <item>droid</item>
+    <string-array name="theme_style_values" translatable="false">
+        <item>metro</item>
+        <item>fluent</item>
     </string-array>
     <string-array name="theme_mode_names">
         <item>Follow the system</item>
@@ -325,7 +323,7 @@
     <string name="tutorial_done">Done</string>
     <string name="tutorial_counter">%1$d / %2$d</string>
     <string name="tut_welcome_title">Welcome</string>
-    <string name="tut_welcome_body">Zwielicht Keyboard brings the Windows Phone keyboard to Android: flat keys, big light type, and three visual styles with a choice of colours. This short tour shows what it can do. You can open it again from the three dots in the keyboard (the ? button) or from the settings.</string>
+    <string name="tut_welcome_body">Zwielicht Keyboard brings the Windows Phone keyboard to Android: flat keys, big light type, and two visual styles with a choice of colours. This short tour shows what it can do. You can open it again from the three dots in the keyboard (the ? button) or from the settings.</string>
     <string name="tut_basics_title">Typing</string>
     <string name="tut_basics_body">Tap the arrow for a capital; tap it twice (or hold it) to lock capitals. \"?123\" switches to numbers and symbols, and \"=\&lt;\" to more of them. The smiley opens emoji and the globe changes language (hide the globe in the settings to widen the space bar; then hold the space bar to change language). Press Enter for the action of the field (search, send, next…).</string>
     <string name="tut_hold_title">Hold for more</string>
@@ -351,7 +349,7 @@
     <string name="tut_voice_title">Voice typing</string>
     <string name="tut_voice_body">Tap the microphone (it takes the far left of the bar while you dictate, or is always there if you turn that on in Settings → Voice typing) and speak: the words appear as you talk, with \"Listening…\" and a waveform of what the phone hears. Pressing space or backspace stops it (you can choose any key, or none). With \"Keep listening\" on it keeps transcribing until you stop it. The first time Android asks to allow the microphone.</string>
     <string name="tut_looks_title">Looks and colours</string>
-    <string name="tut_looks_body">Three looks: Classic (flat Windows Phone), Modern Glass and Modern Droid, each dark, light or following the system. Pick one of the 20 Windows Phone colours or your own, or use a photo behind the keys: its brightest colour becomes your colour. \"Colour follows the app\" can also tint the keyboard like the app under it (it needs an accessibility service that reads no text).</string>
+    <string name="tut_looks_body">Choose Metro for flat tiles and a panoramic settings page or Fluent for softly lit keys and grouped controls. Both follow your light or dark schedule and support custom accents, photos and high contrast.</string>
     <string name="tut_size_title">Size and layout</string>
     <string name="tut_size_body">In Settings → Size and layout you can make the keys taller or shorter (separately in landscape), make the keyboard narrower and put it on the left or right for one-handed use, change the space between keys, and show a number row.</string>
     <string name="tut_languages_title">Languages and dictionaries</string>
@@ -568,7 +566,7 @@
     <string name="stick_color_same">Same as the accent colour until you choose one</string>
     <string name="stick_color_dialog_title">Stick colour</string>
     <string name="pref_settings_anim_title">Animations in the settings</string>
-    <string name="pref_settings_anim_summary">The screens of the settings turn like Windows Phone pages when they open and when you go back, and the settings turn in when the app starts. Follows the animation setting of the system too.</string>
+    <string name="pref_settings_anim_summary">Metro turns the page. Fluent slides and fades between screens. Both follow the system animation setting.</string>
     <string-array name="stick_side_names"><item>Left</item><item>Right</item></string-array>
     <string-array name="stick_side_values"><item>left</item><item>right</item></string-array>
     <string name="pref_space_stats_title">Speed and counts on the space bar</string>

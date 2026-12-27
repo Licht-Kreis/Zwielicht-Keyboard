@@ -23,7 +23,7 @@ internal class JapaneseExpandButton(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val c = colors ?: return
         canvas.drawColor(if (isPressed) c.keyPressed else c.bar)
-        line.color = if (isSelected) c.accent else c.text
+        line.color = if (isSelected) c.accentInk else c.text
         line.strokeWidth = 2f * resources.displayMetrics.density
         val x = width / 2f
         val y = height / 2f

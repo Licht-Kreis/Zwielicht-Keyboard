@@ -308,7 +308,13 @@ class KeyboardView(context: Context) : View(context) {
     // --- configuration ----------------------------------------------------------------------------------------------
 
     fun setPage(p: KeyboardPage) { if (page !== p) clearEffects(); page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
-    fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
+    private var backdrop: FluentBackdrop? = null
+    fun setColors(c: KeyboardColors) {
+        if (colors == c) return
+        colors = c
+        backdrop = if (c.fluent && !c.highContrast && c.background != android.graphics.Color.BLACK) FluentBackdrop(c) else null
+        invalidate()
+    }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
     /**
      * What the space bar says about the language: [name] (and its short [code]) of the keys, and [others], the languages that the
@@ -731,8 +737,14 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawBackground(canvas: Canvas, c: KeyboardColors) {
+        val bmp = backgroundBitmap
+        if (bmp == null || c.highContrast) {
+            val layer = backdrop
+            if (layer == null) canvas.drawColor(c.background)
+            else { layer.setBounds(0, 0, width, height); layer.draw(canvas) }
+            return
+        }
         canvas.drawColor(c.background)
-        val bmp = backgroundBitmap ?: return
         val scale = maxOf(width / bmp.width.toFloat(), height / bmp.height.toFloat())
         val dw = bmp.width * scale; val dh = bmp.height * scale
         rect.set((width - dw) / 2f, (height - dh) / 2f, (width + dw) / 2f, (height + dh) / 2f)
@@ -749,12 +761,18 @@ class KeyboardView(context: Context) : View(context) {
         val shiftOn = k.type == KeyType.SHIFT && shift != 0
         val fill = when {
             pressed -> c.keyPressed
-            isEnter || shiftOn && c.style == ThemeStyle.CLASSIC -> c.accent
+            isEnter || shiftOn -> c.accent
             k.special -> c.special
             else -> c.key
         }
         if (pressed) { val inset = minOf(k.width, k.height) * 0.05f; rect.set(k.left + inset, k.top + inset, k.right - inset, k.bottom - inset) }
         else rect.set(k.left, k.top, k.right, k.bottom)
+        if (c.fluent && !contrast && !pressed) {
+            // Shallow lower rim. The actual layout and all touch targets stay unchanged.
+            keyPaint.color = if (c.dark) 0x66000000 else 0x36131b33
+            canvas.drawRoundRect(rect, corner, corner, keyPaint)
+            rect.bottom -= dp(1.4f)
+        }
         keyPaint.color = fill
         canvas.drawRoundRect(rect, corner, corner, keyPaint)
         if (lighting && !contrast) keyEffects.face(canvas, k, rect, corner, c, pressed)
@@ -762,28 +780,23 @@ class KeyboardView(context: Context) : View(context) {
             strokePaint.color = if (contrast) c.text else c.stroke; strokePaint.strokeWidth = dp(if (contrast) 1.6f else c.strokeDp)
             canvas.drawRoundRect(rect, corner, corner, strokePaint)
         }
-        val fg = when {
-            isEnter || (pressed && c.style != ThemeStyle.CLASSIC) -> if (isEnter) c.onAccent else ColorMath.onColor(fill)
-            shiftOn && c.style == ThemeStyle.CLASSIC -> c.onAccent
-            pressed -> c.onAccent
-            else -> c.text
-        }
+        val fg = if (pressed || isEnter || shiftOn) c.onAccent else c.text
         iconPaint.color = fg
-        val cx = k.centerX; val cy = k.centerY
+        val cx = k.centerX; val cy = if (c.fluent) rect.centerY() else k.centerY
         val iconSize = minOf(k.height, k.width) * 0.46f
         when (k.type) {
-            KeyType.SHIFT -> Icons.draw(canvas, if (shift == 2) Icon.SHIFT_LOCK else Icon.SHIFT, cx, cy, iconSize, iconPaint.apply { color = if (shiftOn && c.style != ThemeStyle.CLASSIC) c.accent else fg })
+            KeyType.SHIFT -> Icons.draw(canvas, if (shift == 2) Icon.SHIFT_LOCK else Icon.SHIFT, cx, cy, iconSize, iconPaint)
             KeyType.BACKSPACE -> Icons.draw(canvas, Icon.BACKSPACE, cx, cy, iconSize, iconPaint)
             KeyType.ENTER -> if (enterLabel != null) drawLabel(canvas, enterLabel!!, cx, cy, k.height * 0.30f, fg, true) else Icons.draw(canvas, enterIcon, cx, cy, iconSize, iconPaint)
             KeyType.EMOJI -> Icons.draw(canvas, Icon.EMOJI, cx, cy, iconSize, iconPaint)
             KeyType.LANGUAGE -> Icons.draw(canvas, Icon.GLOBE, cx, cy, iconSize, iconPaint)
-            KeyType.SPACE -> drawSpace(canvas, k, c)
+            KeyType.SPACE -> drawSpace(canvas, k, c, pressed)
             KeyType.SYMBOLS, KeyType.SYMBOLS_PAGE -> drawLabel(canvas, k.label, cx, cy, k.height * 0.30f, fg, false)
             KeyType.CHAR -> {
                 val label = if (shift != 0) k.label.uppercase() else k.label
                 drawLabel(canvas, label, cx, cy, k.height * (if (label.length > 1) 0.30f else 0.42f), fg, false)
                 if (showHints && k.hint != null) {
-                    hintPaint.color = c.subtle; hintPaint.textSize = k.height * 0.22f
+                    hintPaint.color = if (pressed) c.onAccent else c.subtle; hintPaint.textSize = k.height * 0.22f
                     canvas.drawText(k.hint, k.right - dp(5f), k.top + k.height * 0.28f, hintPaint)
                 }
             }
@@ -793,7 +806,7 @@ class KeyboardView(context: Context) : View(context) {
     // --- the space bar: the language(s), and the numbers of what is being typed ---------------------------------------------------
 
     private fun measure(text: String, size: Float): Float {
-        textPaint.typeface = Fonts.light(context); textPaint.textSize = size * textScale
+        textPaint.typeface = if (colors?.fluent == true) Fonts.regular(context) else Fonts.light(context); textPaint.textSize = size * textScale
         return textPaint.measureText(text)
     }
 
@@ -812,25 +825,32 @@ class KeyboardView(context: Context) : View(context) {
         return SpaceLabels.statVariants(counts, speed)
     }
 
-    private fun drawSpace(canvas: Canvas, k: Key, c: KeyboardColors) {
+    private fun drawSpace(canvas: Canvas, k: Key, c: KeyboardColors, pressed: Boolean) {
+        val ink = if (pressed) c.onAccent else c.text
+        val strong = c.highContrast || pressed
         val right = k.label == SPACE_RIGHT_HALF
         val split = (page?.keys?.count { it.type == KeyType.SPACE } ?: 1) > 1
+        if (c.fluent && !c.highContrast && k.width > dp(40f) && (!spaceCounts && !spaceSpeed || k.height >= dp(45f))) {
+            val half = minOf(dp(19f), k.width * 0.19f)
+            keyPaint.color = if (pressed) c.onAccent else c.subtle
+            canvas.drawRoundRect(k.centerX-half, k.bottom-dp(6f), k.centerX+half, k.bottom-dp(4f), dp(1f), dp(1f), keyPaint)
+        }
         val showLanguage = languageName.isNotEmpty() && !right
         val lines = statLines(split, right)
         if (!showLanguage && lines.isEmpty()) return
         val h = k.height; val cx = k.centerX; val cy = k.centerY
         val maxW = k.width - dp(14f)
         val two = showLanguage && lines.isNotEmpty()
-        if (showLanguage) drawLanguages(canvas, cx, if (two) cy - h * 0.14f else cy, maxW, h, c)
+        if (showLanguage) drawLanguages(canvas, cx, if (two) cy - h * 0.14f else cy, maxW, h, ink, strong)
         if (lines.isNotEmpty()) {
             val size = h * (if (two) 0.20f else 0.24f)
             val (text, scale) = SpaceLabels.pick(lines, maxW, 0.7f) { measure(it, size) }
-            drawLabel(canvas, text, cx, if (showLanguage) cy + h * 0.21f else cy, size * scale, ColorMath.withAlpha(c.text, 0x78), false)
+            drawLabel(canvas, text, cx, if (showLanguage) cy + h * 0.21f else cy, size * scale, if (strong) ink else c.subtle, false)
         }
     }
 
     /** "English", or "English / Español" with the language of the keys first and the others fainter; shorter forms when there is no room. */
-    private fun drawLanguages(canvas: Canvas, cx: Float, cy: Float, maxW: Float, h: Float, c: KeyboardColors) {
+    private fun drawLanguages(canvas: Canvas, cx: Float, cy: Float, maxW: Float, h: Float, ink: Int, strong: Boolean) {
         val own = SpaceLanguage(languageName, languageCode.ifEmpty { languageName.take(2).uppercase() })
         val size = h * 0.26f
         val (label, scale) = SpaceLabels.pick(SpaceLabels.languageVariants(own, languageOthers), maxW, 0.72f) { measure(it.text(), size) }
@@ -838,13 +858,13 @@ class KeyboardView(context: Context) : View(context) {
         val rest = if (label.others.isEmpty()) "" else LanguageLabel.SEPARATOR + label.others.joinToString(LanguageLabel.SEPARATOR)
         val ownW = measure(label.current, s); val restW = if (rest.isEmpty()) 0f else measure(rest, s)
         val left = cx - (ownW + restW) / 2f
-        drawLabel(canvas, label.current, left + ownW / 2f, cy, s, ColorMath.withAlpha(c.text, 0x90), false)
-        if (rest.isNotEmpty()) drawLabel(canvas, rest, left + ownW + restW / 2f, cy, s, ColorMath.withAlpha(c.text, 0x58), false)
+        drawLabel(canvas, label.current, left + ownW / 2f, cy, s, if (strong) ink else ColorMath.withAlpha(ink, 0xcc), false)
+        if (rest.isNotEmpty()) drawLabel(canvas, rest, left + ownW + restW / 2f, cy, s, if (strong) ink else ColorMath.withAlpha(ink, 0xa8), false)
     }
 
     private fun drawLabel(canvas: Canvas, text: String, cx: Float, cy: Float, size: Float, color: Int, bold: Boolean) {
         textPaint.color = color; textPaint.textSize = size * textScale
-        textPaint.typeface = if (bold) Fonts.semibold(context) else Fonts.light(context)
+        textPaint.typeface = if (bold) Fonts.semibold(context) else if (colors?.fluent == true) Fonts.regular(context) else Fonts.light(context)
         val m = textPaint.fontMetrics
         canvas.drawText(text, cx, cy - (m.ascent + m.descent) / 2f, textPaint)
     }
@@ -866,7 +886,7 @@ class KeyboardView(context: Context) : View(context) {
             canvas.save(); canvas.scale(s, s, k.centerX, top + h)
             rect.set(left, top, left + w, top + h)
             keyPaint.color = c.accent
-            canvas.drawRect(rect, keyPaint)
+            if (c.fluent) canvas.drawRoundRect(rect, dp(10f), dp(10f), keyPaint) else canvas.drawRect(rect, keyPaint)
             val label = if (shift != 0) k.label.uppercase() else k.label
             drawLabel(canvas, label, rect.centerX(), rect.centerY(), h * 0.55f, c.onAccent, false)
             canvas.restore()
@@ -889,7 +909,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun popupGeometry(p: Pointer): FloatArray? {
         val k = p.popupKey ?: return null
         val items = k.popups.size
-        val itemW = maxOf(k.width, dp(40f))
+        val itemW = minOf(maxOf(k.width, dp(40f)), width.toFloat() / items.coerceAtLeast(1))
         val total = itemW * items
         val reversed = k.centerX > width * 0.6f
         var left = if (reversed) k.centerX + itemW / 2f - total else k.centerX - itemW / 2f

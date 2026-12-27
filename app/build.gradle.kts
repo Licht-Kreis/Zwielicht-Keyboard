@@ -95,6 +95,12 @@ android {
         }
     }
 
+    // Opt in to testing a second keyboard alongside an installed stable release.
+    if (providers.gradleProperty("previewInstall").orNull == "true") {
+        buildTypes.getByName("debug").applicationIdSuffix = ".preview"
+        sourceSets.getByName("debug").res.directories.add("src/preview/res")
+    }
+
     buildTypes {
         release {
             // Shrunk and optimised; the few classes that are created by name (the settings screens) are kept in proguard-rules.pro.

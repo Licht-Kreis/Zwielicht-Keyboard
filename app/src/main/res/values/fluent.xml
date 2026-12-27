@@ -1,0 +1,27 @@
+<resources>
+    <style name="Theme.ZwielichtKeyboard.Fluent" parent="Theme.ZwielichtKeyboard">
+        <item name="colorAccent">@color/fluent_control</item>
+        <item name="colorPrimary">@color/fluent_control</item>
+        <item name="android:windowBackground">@color/fluent_base</item>
+        <item name="android:statusBarColor">@color/fluent_base</item>
+        <item name="android:navigationBarColor">@color/fluent_base</item>
+        <item name="alertDialogTheme">@style/Theme.ZwielichtKeyboard.FluentDialog</item>
+    </style>
+    <style name="Theme.ZwielichtKeyboard.FluentDialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+        <item name="colorAccent">@color/fluent_control</item>
+        <item name="android:windowBackground">@drawable/fluent_dialog</item>
+    </style>
+    <string name="navigate_back">Go back</string>
+    <string name="personalise">Personalise</string>
+    <string name="input_tools">Typing and tools</string>
+    <string name="manage_keyboard">Manage</string>
+    <string name="keyboard_setup">Keyboard setup</string>
+    <string name="theme_metro">Metro</string>
+    <string name="theme_fluent">Fluent</string>
+    <string name="switch_fluent">Try Fluent</string>
+    <string name="theme_change">Switch to %1$s</string>
+    <string name="keyboard_preview_title">Keyboard preview</string>
+    <string name="theme_intro">Theme</string>
+    <string name="theme_metro_sub">Flat tiles</string>
+    <string name="theme_fluent_sub">Layered keys</string>
+</resources>

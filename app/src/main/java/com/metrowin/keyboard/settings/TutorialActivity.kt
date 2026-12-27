@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import com.metrowin.keyboard.KeyboardApp
 import com.metrowin.keyboard.R
 import com.metrowin.keyboard.tutorial.Tutorial
@@ -31,7 +30,7 @@ class IconView(context: Context) : View(context) {
 }
 
 /** The tutorial of the keyboard, one page at a time, with the pages added since the last time marked as new. */
-class TutorialActivity : AppCompatActivity() {
+class TutorialActivity : SurfaceActivity() {
     private var index = 0
     private var seen = 0
     private lateinit var titleView: TextView
@@ -67,9 +66,13 @@ class TutorialActivity : AppCompatActivity() {
         back = MetroUi.button(this, getString(R.string.tutorial_back), filled = false) { go(index - 1) }
         counter = MetroUi.label(this, "", 14f, MetroUi.subtle(this), Fonts.regular(this)).apply { gravity = Gravity.CENTER }
         next = MetroUi.button(this, getString(R.string.tutorial_next)) { if (index == Tutorial.pages.lastIndex) finish() else go(index + 1) }
-        footer.addView(back)
-        footer.addView(counter, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        footer.addView(next)
+        // Let both buttons shrink on cover screens without squeezing the page counter to zero.
+        back.minWidth = 0
+        next.minWidth = 0
+        footer.addView(back, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        counter.setPadding(dp(8f).toInt(), 0, dp(8f).toInt(), 0)
+        footer.addView(counter)
+        footer.addView(next, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(footer)
         setContentView(root)
         turnstileIn(savedInstanceState)
@@ -89,7 +92,7 @@ class TutorialActivity : AppCompatActivity() {
 
     private fun show() {
         val page = Tutorial.pages[index]
-        titleView.text = getString(page.title).lowercase()
+        titleView.text = if (palette.fluent) getString(page.title) else getString(page.title).lowercase()
         body.text = getString(page.body)
         iconView.icon = page.icon; iconView.visibility = if (page.icon == null) View.GONE else View.VISIBLE; iconView.invalidate()
         tag.visibility = if (seen > 0 && page.since > seen) View.VISIBLE else View.GONE

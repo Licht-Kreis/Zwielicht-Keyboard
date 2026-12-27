@@ -221,7 +221,15 @@ class SearchFragment : TurnstileFragment() {
                     }
                     press()
                 }
-                list.addView(v)
+                val p = SurfaceUi.palette(c)
+                if (p.fluent) {
+                    v.background = SurfaceUi.card(c, p)
+                    val margin = c.dp(16f).toInt()
+                    val gap = c.dp(3f).toInt()
+                    list.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(margin, gap, margin, gap)
+                    })
+                } else list.addView(v)
             }
         }
         input.addTextChangedListener(object : TextWatcher {

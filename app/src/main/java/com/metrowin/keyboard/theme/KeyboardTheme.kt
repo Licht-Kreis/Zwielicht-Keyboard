@@ -6,16 +6,14 @@ import android.os.Build
 import com.metrowin.keyboard.Prefs
 
 enum class ThemeStyle(val code: String) {
-    /** Flat Windows Phone: square tiles, the accent on what is pressed. */
-    CLASSIC("classic"),
+    METRO("metro"), FLUENT("fluent");
 
-    /** Frosted, rounded glass with light rims. */
-    GLASS("glass"),
-
-    /** Material You: tonal surfaces (the wallpaper's colours on Android 12+), rounded keys, a filled action key. */
-    DROID("droid");
-
-    companion object { fun from(code: String?) = entries.firstOrNull { it.code == code } ?: CLASSIC }
+    companion object {
+        fun from(code: String?) = when (code) {
+            "glass", "droid", "fluent" -> FLUENT
+            else -> METRO
+        }
+    }
 }
 
 /** Everything the views need to paint the keyboard, resolved from the settings. Plain data, so it is cheap to compare. */
@@ -36,7 +34,13 @@ data class KeyboardColors(
     val cornerDp: Float,
     val strokeDp: Float,
     val translucent: Boolean,
-)
+    val highContrast: Boolean = false,
+) {
+    val fluent get() = style == ThemeStyle.FLUENT
+    val accentInk = com.metrowin.keyboard.ui.CompassScale.accent(
+        if (fluent && !dark && accent == 0xffebca89.toInt()) 0xff765411.toInt() else accent, bar, text
+    )
+}
 
 object KeyboardTheme {
     /**
@@ -46,57 +50,54 @@ object KeyboardTheme {
      */
     fun resolve(context: Context, p: Prefs, systemDark: Boolean, adaptive: Int?, pictureAccent: Int = 0): KeyboardColors {
         val style = ThemeStyle.from(p.themeStyle)
-        var dark = when (p.themeMode) { "dark" -> true; "light" -> false; "schedule" -> inDarkHours(p.darkFrom, p.darkTo); else -> systemDark }
-        val system = if (style == ThemeStyle.DROID && p.dynamicColor && p.customAccent == 0 && pictureAccent == 0) SystemTones.read(context) else null
-
+        val dark = when (p.themeMode) {
+            "dark" -> true
+            "light" -> false
+            "schedule" -> inDarkHours(p.darkFrom, p.darkTo)
+            else -> systemDark
+        }
+        val fluent = style == ThemeStyle.FLUENT
+        val system = if (fluent && p.dynamicColor && p.customAccent == 0 && pictureAccent == 0 && Build.VERSION.SDK_INT >= 31) {
+            context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
+        } else null
         val accent = when {
             p.customAccent != 0 -> p.customAccent or 0xFF000000.toInt()
-            pictureAccent != 0 -> pictureAccent
-            system != null -> if (dark) system.accent200 else system.accent600
+            pictureAccent != 0 -> pictureAccent or 0xFF000000.toInt()
+            system != null -> system
+            fluent && !p.sp.contains(com.metrowin.keyboard.K.ACCENT_INDEX) -> 0xffebca89.toInt()
             else -> Accents.metro[p.accentIndex]
         }
-
-        var bg = when {
-            style == ThemeStyle.DROID && system != null -> if (dark) system.neutral900 else system.neutral50
-            style == ThemeStyle.DROID -> if (dark) ColorMath.mix(0xFF101114.toInt(), accent, 0.10f) else ColorMath.mix(0xFFFBFBFD.toInt(), accent, 0.06f)
-            style == ThemeStyle.GLASS -> if (dark) ColorMath.mix(0xFF0A1020.toInt(), accent, 0.22f) else ColorMath.mix(0xFFEAF1FA.toInt(), accent, 0.12f)
-            else -> if (dark) (if (p.oledBlack) 0xFF000000.toInt() else 0xFF1B1B1B.toInt()) else 0xFFD6D6D6.toInt()
+        val base = when {
+            dark && p.oledBlack -> 0xff000000.toInt()
+            fluent -> if (dark) 0xff101420.toInt() else 0xffe6eaf5.toInt()
+            dark -> 0xff1b1b1b.toInt()
+            else -> 0xffd6d6d6.toInt()
         }
-        if (p.oledBlack && dark && style != ThemeStyle.CLASSIC) bg = ColorMath.darken(bg, 0.85f)
-        if (adaptive != null) {
-            // Follow the app under the keyboard: its colour, eased towards the theme so the keys keep their contrast.
-            val tinted = ColorMath.mix(adaptive, if (ColorMath.isDark(adaptive)) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), 0.12f)
-            bg = tinted
-            dark = ColorMath.isDark(tinted)
-        }
-
-        val text = ColorMath.onColor(bg)
-        val subtle = ColorMath.withAlpha(text, 0xB0)
+        // Bound the amount of sampled colour so that a mid-tone app cannot wash out the labels.
+        val bg = if (adaptive == null || p.highContrast || (dark && p.oledBlack)) base
+            else ColorMath.mix(base, adaptive or 0xff000000.toInt(), if (fluent) 0.22f else 0.32f)
+        val text = if (fluent) (if (dark) 0xfff7f8ff.toInt() else 0xff151b2d.toInt()) else ColorMath.onColor(bg)
         val onAccent = ColorMath.onColor(accent)
-        return highContrast(p.highContrast, when (style) {
-            ThemeStyle.CLASSIC -> KeyboardColors(
+        val subtle = ColorMath.withAlpha(text, if (fluent) 0xca else 0xb0)
+        val palette = when (style) {
+            ThemeStyle.METRO -> KeyboardColors(
                 style, dark, bg, ColorMath.mix(bg, text, 0.04f),
-                key = ColorMath.mix(bg, text, if (dark) 0.14f else 0.0f).let { if (dark) it else 0xFFF2F2F2.toInt() },
+                key = if (dark) ColorMath.mix(bg, text, 0.14f) else 0xfff2f2f2.toInt(),
                 keyPressed = accent, special = ColorMath.mix(bg, text, if (dark) 0.07f else 0.10f),
                 text = text, subtle = subtle, accent = accent, onAccent = onAccent, stroke = 0,
                 popup = ColorMath.mix(bg, text, 0.22f), cornerDp = 1f, strokeDp = 0f, translucent = false,
             )
-            ThemeStyle.GLASS -> KeyboardColors(
-                style, dark, ColorMath.withAlpha(bg, if (p.imageBackground) 0xB0 else 0xE6), ColorMath.withAlpha(bg, 0x30),
-                key = ColorMath.withAlpha(text, if (dark) 0x26 else 0x30),
-                keyPressed = ColorMath.withAlpha(accent, 0xC0), special = ColorMath.withAlpha(text, 0x14),
-                text = text, subtle = subtle, accent = accent, onAccent = onAccent, stroke = ColorMath.withAlpha(text, 0x48),
-                popup = ColorMath.withAlpha(ColorMath.mix(bg, text, 0.12f), 0xF2), cornerDp = 14f, strokeDp = 1f, translucent = true,
+            ThemeStyle.FLUENT -> KeyboardColors(
+                style, dark, bg, ColorMath.mix(bg, text, 0.032f),
+                key = if (dark) 0xd9343b50.toInt() else 0xeaffffff.toInt(),
+                keyPressed = accent, special = if (dark) 0xd21d2436.toInt() else 0xcbd1daee.toInt(),
+                text = text, subtle = subtle, accent = accent, onAccent = onAccent,
+                stroke = if (dark) 0x35ffffff else 0x221a2746,
+                popup = if (dark) 0xff272e40.toInt() else 0xfff8faff.toInt(),
+                cornerDp = 8f, strokeDp = 0.75f, translucent = true,
             )
-            ThemeStyle.DROID -> {
-                val keyColor = system?.let { if (dark) it.neutral800 else it.neutral0 } ?: ColorMath.mix(bg, text, if (dark) 0.10f else 0.0f).let { if (dark) it else ColorMath.lighten(bg, 0.6f) }
-                val specialColor = system?.let { if (dark) it.accent2_700 else it.accent2_100 } ?: ColorMath.mix(bg, accent, if (dark) 0.28f else 0.22f)
-                KeyboardColors(
-                    style, dark, bg, bg, keyColor, ColorMath.mix(keyColor, accent, 0.35f), specialColor,
-                    text, subtle, accent, onAccent, 0, ColorMath.mix(bg, text, 0.16f), cornerDp = 16f, strokeDp = 0f, translucent = false,
-                )
-            }
-        })
+        }
+        return highContrast(p.highContrast, palette)
     }
 
     /** Whether the clock is in the hours the user wants the dark look: from [from] to [to], over midnight when [from] is the later hour. */
@@ -110,30 +111,10 @@ object KeyboardTheme {
         val paper = if (c.dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         return c.copy(
             background = paper, bar = paper, key = if (c.dark) 0xFF1A1A1A.toInt() else 0xFFF0F0F0.toInt(), special = if (c.dark) 0xFF333333.toInt() else 0xFFD8D8D8.toInt(),
-            text = ink, subtle = ink, stroke = ink, strokeDp = 1.5f, popup = if (c.dark) 0xFF222222.toInt() else 0xFFEEEEEE.toInt(),
+            highContrast = true, translucent = false, text = ink, subtle = ink, stroke = ink, strokeDp = 1.5f, popup = if (c.dark) 0xFF222222.toInt() else 0xFFEEEEEE.toInt(),
         )
     }
 
     fun isSystemDark(context: Context) =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-}
-
-/** The tonal colours Android 12+ makes from the wallpaper, or null on an older phone. */
-class SystemTones(
-    val accent200: Int, val accent600: Int, val accent2_100: Int, val accent2_700: Int,
-    val neutral0: Int, val neutral50: Int, val neutral800: Int, val neutral900: Int,
-) {
-    companion object {
-        fun read(c: Context): SystemTones? {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-            return runCatching {
-                SystemTones(
-                    c.getColor(android.R.color.system_accent1_200), c.getColor(android.R.color.system_accent1_600),
-                    c.getColor(android.R.color.system_accent2_100), c.getColor(android.R.color.system_accent2_700),
-                    c.getColor(android.R.color.system_neutral1_0), c.getColor(android.R.color.system_neutral1_50),
-                    c.getColor(android.R.color.system_neutral1_800), c.getColor(android.R.color.system_neutral1_900),
-                )
-            }.getOrNull()
-        }
-    }
 }

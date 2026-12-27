@@ -17,7 +17,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.metrowin.keyboard.K
 import com.metrowin.keyboard.KeyboardApp
@@ -29,7 +28,7 @@ import com.metrowin.keyboard.ui.dp
  * The guided set-up shown the first time: turn the keyboard on, choose it, (optionally) allow the microphone, try it. Each step
  * notices by itself when it is done, so the person only has to follow the buttons.
  */
-class OnboardingActivity : AppCompatActivity() {
+class OnboardingActivity : SurfaceActivity() {
     private enum class Step { WELCOME, ENABLE, SELECT, MIC, TRY, DONE }
 
     private var step = Step.WELCOME
@@ -62,12 +61,32 @@ class OnboardingActivity : AppCompatActivity() {
         turnstileIn(savedInstanceState)
         MetroUi.applyInsets(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (step.ordinal == 0) finish() else go(Step.entries[step.ordinal - 1]) }
+            override fun handleOnBackPressed() {
+                // Going back to a completed step would immediately send the user forward again.
+                val previous = Step.entries.take(step.ordinal).lastOrNull { !completed(it) }
+                if (previous == null) finish() else go(previous)
+            }
         })
-        go(Step.WELCOME)
+        go(Step.entries.getOrNull(savedInstanceState?.getInt("setup_step") ?: 0) ?: Step.WELCOME)
     }
 
-    override fun onResume() { super.onResume(); handler.post(poll) }
+    private fun completed(value: Step) = when (value) {
+        Step.ENABLE -> enabled()
+        Step.SELECT -> active()
+        Step.MIC -> ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        else -> false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("setup_step", step.ordinal)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        handler.removeCallbacks(poll)
+        if (step == Step.ENABLE || step == Step.SELECT) handler.post(poll)
+    }
     override fun onPause() { handler.removeCallbacksAndMessages(null); super.onPause() }
 
     private fun markOk() { status?.text = "✓  " + getString(R.string.onb_done_step); status?.setTextColor(MetroUi.accent(this)) }
@@ -99,19 +118,19 @@ class OnboardingActivity : AppCompatActivity() {
         when (s) {
             Step.WELCOME -> addButton(R.string.onb_start) { go(Step.ENABLE) }
             Step.ENABLE -> {
-                if (enabled()) { go(Step.SELECT); return }
+                if (completed(s)) { go(Step.SELECT); return }
                 addButton(R.string.onb_open_settings) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 addStatus(R.string.onb_waiting)
                 handler.post(poll)
             }
             Step.SELECT -> {
-                if (active()) { go(Step.MIC); return }
+                if (completed(s)) { go(Step.MIC); return }
                 addButton(R.string.onb_open_picker) { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
                 addStatus(R.string.onb_waiting)
                 handler.post(poll)
             }
             Step.MIC -> {
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { go(Step.TRY); return }
+                if (completed(s)) { go(Step.TRY); return }
                 addButton(R.string.onb_allow_mic) { mic.launch(Manifest.permission.RECORD_AUDIO) }
                 addButton(R.string.onb_skip, filled = false) { go(Step.TRY) }
             }

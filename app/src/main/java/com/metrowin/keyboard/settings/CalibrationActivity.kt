@@ -13,7 +13,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import com.metrowin.keyboard.K
 import com.metrowin.keyboard.KeyboardApp
 import com.metrowin.keyboard.R
@@ -31,7 +30,7 @@ import kotlin.math.roundToInt
  * one sentence and the next, so the keyboard grows into its final setting while the test runs. If the test is left without applying it,
  * the sizes go back to what they were; nothing leaves the phone.
  */
-class CalibrationActivity : AppCompatActivity() {
+class CalibrationActivity : SurfaceActivity() {
     private val prefs by lazy { KeyboardApp.of(this).prefs }
     private val land get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val mmPerPx get() = 25.4 / ((resources.displayMetrics.xdpi + resources.displayMetrics.ydpi) / 2.0)

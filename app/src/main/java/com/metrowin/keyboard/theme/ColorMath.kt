@@ -28,7 +28,7 @@ object ColorMath {
     fun isDark(c: Int) = luminance(c) < 0.4
 
     /** Black or white, whichever reads better on [background]. */
-    fun onColor(background: Int) = if (luminance(background) > 0.45) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    fun onColor(background: Int) = if (luminance(background) > 0.179128784747792) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
 
     fun lighten(c: Int, t: Float) = mix(c, 0xFFFFFFFF.toInt(), t)
     fun darken(c: Int, t: Float) = mix(c, 0xFF000000.toInt(), t)

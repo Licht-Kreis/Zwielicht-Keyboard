@@ -30,6 +30,20 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
         isPersistent = false
     }
 
+    private val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
+
+    override fun onAttached() {
+        super.onAttached()
+        KeyboardApp.of(context).prefs.sp.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    override fun onDetached() {
+        KeyboardApp.of(context).prefs.sp.unregisterOnSharedPreferenceChangeListener(listener)
+        keyboard = null
+        bar = null
+        super.onDetached()
+    }
+
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
         val frame = holder.itemView as FrameLayout
@@ -42,8 +56,12 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
             // The preview shows; it does not type.
             column.setOnTouchListener { _, _ -> true }
             frame.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            keyboard = kb; bar = b
         }
+        val content = frame.getChildAt(0) as LinearLayout
+        bar = content.getChildAt(0) as SuggestionBar
+        keyboard = content.getChildAt(1) as KeyboardView
+        frame.contentDescription = context.getString(R.string.keyboard_preview_title)
+        content.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         refresh()
     }
 
@@ -54,15 +72,24 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
         val layout = app.layouts.get(p.currentLanguage ?: p.languages.first()) ?: app.layouts.forLanguage(java.util.Locale.getDefault().language)
         val colors = KeyboardTheme.resolve(context, p, KeyboardTheme.isSystemDark(context), null, if (p.usePictureAccent && p.imageBackground) p.pictureAccent else 0)
         kb.setColors(colors)
-        kb.setMetrics(p.keyHeight, p.keyGap, p.keyboardWidth, p.keyboardAlign)
+        val land = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val separate = land && p.separateLand
+        val width = if (separate) p.keyboardWidthLand else p.keyboardWidth
+        val oneHand = p.oneHand != "off"
+        kb.setMetrics(if (land) p.keyHeightLand else p.keyHeight, if (separate) p.keyGapLand else p.keyGap,
+            if (oneHand) minOf(width, 78) else width, if (oneHand) p.oneHand else p.keyboardAlign)
+        kb.setExtras(p.keyTextScale, p.touchMinMs, p.previewDigits, p.highContrast)
+        kb.setStick(p.stick, p.stickSide == "right", if (p.stickSync) 0 else p.stickColor)
+        bar?.setBarHeight(when (p.barSize) { "small" -> 38f; "large" -> 54f; else -> 46f })
+        bar?.setMenuButton(!p.spaceTask)
         kb.setBehavior(false, p.longPressMs, false, false, p.keyHints, false)
         // The same decision as the keyboard's own: the preview shows the halves when they are what the keyboard will do.
         val split = when (p.splitMode) { "on" -> true; "off" -> false; else -> context.resources.configuration.smallestScreenWidthDp >= 600 }
         kb.setSplit(split, p.splitGap)
-        kb.setPage(KeyboardBuilder.letters(layout, p.numberRow, p.keyHints, p.languages.size > 1 && p.languageKey, split = split, arrangement = p.arrangement))
+        kb.setPage(KeyboardBuilder.letters(layout, if (separate) p.numberRowLand else p.numberRow, p.keyHints, p.languages.size > 1 && p.languageKey, split = split, arrangement = p.arrangement))
         kb.setLanguageName(layout.name)
         bar?.setColors(colors)
-        bar?.setSlots(listOf(Slot("hello"), Slot("MetroWin", best = true), Slot("keyboard")))
+        bar?.setSlots(listOf(Slot("hello"), Slot("world", best = true), Slot("keyboard")))
         bar?.setQuickTool(com.metrowin.keyboard.ui.Tool.quickFrom(p.quickTool)); bar?.setMicButton(p.micButton)
         kb.requestLayout()
     }

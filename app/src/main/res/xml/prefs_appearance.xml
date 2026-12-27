@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
-    <ListPreference android:key="theme_style" android:title="@string/pref_theme_style_title" android:entries="@array/theme_style_names" android:entryValues="@array/theme_style_values" android:defaultValue="classic" app:useSimpleSummaryProvider="true" />
+    <ListPreference android:key="theme_style" android:title="@string/pref_theme_style_title" android:entries="@array/theme_style_names" android:entryValues="@array/theme_style_values" android:defaultValue="metro" app:useSimpleSummaryProvider="true" />
     <ListPreference android:key="theme_mode" android:title="@string/pref_theme_mode_title" android:entries="@array/theme_mode_names" android:entryValues="@array/theme_mode_values" android:defaultValue="system" app:useSimpleSummaryProvider="true" />
+    <com.metrowin.keyboard.settings.KeyboardPreview android:key="appearance_preview" />
     <Preference android:key="accent_pick" android:title="@string/pref_accent_title" android:summary="@string/pref_accent_summary" />
-    <SwitchPreferenceCompat android:key="dynamic_color" android:title="@string/pref_dynamic_title" android:summary="@string/pref_dynamic_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="dynamic_color" android:title="@string/pref_dynamic_title" android:summary="@string/pref_dynamic_summary" android:defaultValue="false" />
     <SwitchPreferenceCompat android:key="oled_black" android:title="@string/pref_oled_title" android:summary="@string/pref_oled_summary" android:defaultValue="false" />
     <SwitchPreferenceCompat android:key="turnstile" android:title="@string/pref_turnstile_title" android:summary="@string/pref_turnstile_summary" android:defaultValue="false" />
     <ListPreference android:key="tile_style" android:title="@string/pref_tile_style" android:dependency="turnstile" android:entries="@array/tile_styles" android:entryValues="@array/tile_style_values" android:defaultValue="tiles" app:useSimpleSummaryProvider="true" />

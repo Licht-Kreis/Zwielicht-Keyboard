@@ -78,6 +78,13 @@ class HomeFragment : TurnstileFragment() {
 
     override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val c = requireContext()
+        if (SurfaceUi.palette(c).fluent) {
+            val position = savedInstanceState?.getIntArray(STATE_SCROLL)?.firstOrNull() ?: lastScroll[0]
+            return FluentHome(c, ::open).also { home ->
+                scrolls = listOf(home)
+                if (position > 0) home.doOnLayout { it.scrollTo(0, position) }
+            }
+        }
         val pages = listOf(startPage(c), settingsPage(c), aboutPage(c))
         scrolls = pages.map { it as ScrollView }
         // Back from a screen: the page and the place in it where the user left (also after a turn of the phone).
@@ -105,6 +112,12 @@ class HomeFragment : TurnstileFragment() {
 
     private fun startPage(c: Context): View = page(c).apply {
         list.addView(updateTile(c))
+        list.addView(MetroUi.button(c, getString(R.string.switch_fluent), filled = false) {
+            KeyboardApp.of(c).prefs.putString(com.metrowin.keyboard.K.THEME_STYLE, "fluent")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            val m = c.dp(24f).toInt()
+            setMargins(m, 0, m, c.dp(8f).toInt())
+        })
         list.addView(calibrationTile(c))
         enable = row(c, R.string.setup_enable_title, R.string.setup_enable_summary) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }.also { addRow(it) }
         select = row(c, R.string.setup_select_title, R.string.setup_select_summary) { c.getSystemService(InputMethodManager::class.java).showInputMethodPicker() }.also { addRow(it) }
@@ -125,6 +138,7 @@ class HomeFragment : TurnstileFragment() {
     override fun onResume() {
         super.onResume()
         requireActivity().title = ""
+        (view as? FluentHome)?.let { it.refresh(); return }
         val found = com.metrowin.keyboard.update.Updates.pending(requireContext())
         updateTile?.visibility = if (found != null) View.VISIBLE else View.GONE
         if (found != null) updateBody?.text = getString(R.string.update_tile_body, found.version)

@@ -99,7 +99,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
             setColor(when { header -> 0; on == true -> c.accent; else -> c.key })
             cornerRadius = dp(maxOf(c.cornerDp, 4f))
         }
-        v.setTextColor(when { header -> c.accent; on == true -> c.onAccent; else -> c.text })
+        v.setTextColor(when { header -> c.accentInk; on == true -> c.onAccent; else -> c.text })
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -127,7 +127,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
             body.addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // The "this app" header spans the row it is in.
-        tiles.firstOrNull { it.first.id == "appHeader" }?.second?.let { it.textSize = 13f; it.gravity = Gravity.CENTER_VERTICAL or Gravity.START; it.setTextColor(c.accent) }
+        tiles.firstOrNull { it.first.id == "appHeader" }?.second?.let { it.textSize = 13f; it.gravity = Gravity.CENTER_VERTICAL or Gravity.START; it.setTextColor(c.accentInk) }
     }
 
     @SuppressLint("ClickableViewAccessibility")

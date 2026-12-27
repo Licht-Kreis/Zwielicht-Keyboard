@@ -183,7 +183,7 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
             val item = items[position]
             val fav = listener?.favorites().orEmpty().any { it.fullUrl == item.fullUrl }
             star.visibility = if (fav) VISIBLE else GONE
-            star.setTextColor(colors?.accent ?: 0xFFFFFFFF.toInt())
+            star.setTextColor(colors?.accentInk ?: 0xFFFFFFFF.toInt())
             iv.setBackgroundColor(colors?.key ?: 0x33FFFFFF)
             iv.setImageBitmap(null)
             iv.animate().cancel(); iv.alpha = 1f

@@ -21,27 +21,33 @@ import com.metrowin.keyboard.ui.dp
 /** The pieces of the app's screens that make them look like Windows Phone: a small upper-case app name, a big light title, flat buttons. */
 object MetroUi {
     fun accent(c: Context): Int {
-        val p = KeyboardApp.of(c).prefs
-        return if (p.customAccent != 0) p.customAccent or 0xFF000000.toInt() else Accents.metro[p.accentIndex]
+        val p = SurfaceUi.palette(c)
+        return if (p.fluent) p.accentInk else p.accent
     }
 
     /** Android 15 draws apps edge to edge: keep the content out from under the system bars and the keyboard. */
     fun applyInsets(root: View) {
+        val palette = SurfaceUi.palette(root.context)
+        if (palette.fluent && !palette.highContrast && palette.background != Color.BLACK) {
+            root.background = com.metrowin.keyboard.ui.FluentBackdrop(palette)
+        } else if (palette.fluent || palette.highContrast) root.setBackgroundColor(palette.background)
+        val l = root.paddingLeft; val t = root.paddingTop; val r = root.paddingRight; val b = root.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            v.setPadding(l + bars.left, t + bars.top, r + bars.right, b + maxOf(bars.bottom, ime.bottom))
             insets
         }
         ViewCompat.requestApplyInsets(root)
     }
 
-    fun fg(c: Context) = ContextCompat.getColor(c, R.color.metro_fg)
-    fun subtle(c: Context) = ContextCompat.getColor(c, R.color.metro_subtle)
-    fun tile(c: Context) = ContextCompat.getColor(c, R.color.metro_tile)
+    fun fg(c: Context) = SurfaceUi.palette(c).text
+    fun subtle(c: Context) = SurfaceUi.palette(c).subtle
+    fun tile(c: Context) = if (SurfaceUi.palette(c).fluent) SurfaceUi.palette(c).key else ContextCompat.getColor(c, R.color.metro_tile)
 
     /** The app name and the page title, as the top of a Windows Phone page. */
     fun header(c: Context, title: CharSequence): LinearLayout {
+        if (SurfaceUi.palette(c).fluent) return SurfaceUi.header(c, title, false)
         val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(24f).toInt(), c.dp(20f).toInt(), c.dp(24f).toInt(), c.dp(4f).toInt()) }
         box.addView(label(c, c.getString(R.string.app_name).uppercase(), 13f, subtle(c), Fonts.semibold(c)))
         val t = label(c, title.toString().lowercase(), 40f, fg(c), Fonts.light(c)).apply { id = R.id.header_title }
@@ -51,14 +57,22 @@ object MetroUi {
     }
 
     fun label(c: Context, text: CharSequence, sp: Float, color: Int, face: android.graphics.Typeface): TextView =
-        TextView(c).apply { this.text = text; textSize = sp; setTextColor(color); typeface = face; includeFontPadding = false }
+        TextView(c).apply { this.text = text; textSize = sp; setTextColor(color)
+            val modern = SurfaceUi.palette(c).fluent
+            typeface = if (modern && face == Fonts.light(c)) {
+                if (sp >= 20f) Fonts.semibold(c) else Fonts.regular(c)
+            } else face
+            if (modern && sp > 24f) textSize = 23f
+            includeFontPadding = modern }
 
     /** A flat rectangle button: filled with the accent, or outlined. */
     fun button(c: Context, text: CharSequence, filled: Boolean = true, onClick: () -> Unit): TextView = TextView(c).apply {
         this.text = text; textSize = 16f; typeface = Fonts.semibold(c); gravity = Gravity.CENTER
-        val a = accent(c)
+        val p = SurfaceUi.palette(c)
+        val a = p.accent
         setTextColor(if (filled) ColorMath.onColor(a) else fg(c))
-        background = GradientDrawable().apply { if (filled) setColor(a) else { setColor(Color.TRANSPARENT); setStroke(c.dp(2f).toInt(), fg(c)) } }
+        minHeight = c.dp(48f).toInt()
+        background = if (p.fluent) SurfaceUi.card(c, p, if (filled) a else p.key, 8f) else GradientDrawable().apply { if (filled) setColor(a) else { setColor(Color.TRANSPARENT); setStroke(c.dp(2f).toInt(), fg(c)) } }
         setPadding(c.dp(20f).toInt(), c.dp(12f).toInt(), c.dp(20f).toInt(), c.dp(12f).toInt())
         minWidth = c.dp(120f).toInt()
         setOnClickListener { onClick() }

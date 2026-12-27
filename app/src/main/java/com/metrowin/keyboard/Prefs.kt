@@ -201,11 +201,22 @@ class Prefs(context: Context) {
         get() = sp.getString(K.CURRENT_LANGUAGE, null)
         set(v) { sp.edit().putString(K.CURRENT_LANGUAGE, v).apply() }
 
-    val themeStyle get() = s(K.THEME_STYLE, "classic")
+    val themeStyle get() = com.metrowin.keyboard.theme.ThemeStyle.from(sp.getString(K.THEME_STYLE, null)).code
+
+    // Also run after restoring older backups and profiles, before a ListPreference reads the raw value.
+    fun migrateTheme() {
+        val old = sp.getString(K.THEME_STYLE, null) ?: return
+        if (old == themeStyle) return
+        val change = sp.edit().putString(K.THEME_STYLE, themeStyle)
+        if (old == "droid" && !sp.contains(K.DYNAMIC_COLOR)) change.putBoolean(K.DYNAMIC_COLOR, true)
+        change.apply()
+    }
+
+    init { migrateTheme() }
     val themeMode get() = s(K.THEME_MODE, "system")
     val accentIndex get() = i(K.ACCENT_INDEX, Accents.DEFAULT_INDEX).coerceIn(0, Accents.metro.size - 1)
     val customAccent get() = i(K.CUSTOM_ACCENT, 0)
-    val dynamicColor get() = b(K.DYNAMIC_COLOR, true)
+    val dynamicColor get() = b(K.DYNAMIC_COLOR, false)
     val imageBackground get() = b(K.IMAGE_BACKGROUND, false)
     val imageDim get() = i(K.IMAGE_DIM, 55)
     val adaptiveColor get() = b(K.ADAPTIVE_COLOR, false)

@@ -1,7 +1,7 @@
 <h1 align="center">Zwielicht Keyboard</h1>
 
 <p align="center"><strong>Windows Phone typing for Android</strong><br>
-Flat keys, a flickable suggestion strip and a pointing stick under your thumb.</p>
+Choose Metro or Fluent. Flick through suggestions, slide to a tool and steer the cursor with your thumb.</p>
 
 <p align="center">
   <a href="https://github.com/Licht-Kreis/Zwielicht-Keyboard/releases/latest"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
@@ -11,7 +11,10 @@ Flat keys, a flickable suggestion strip and a pointing stick under your thumb.</
   <a href="#build-from-source">Build</a>
 </p>
 
-<p align="center"><img src="docs/screenshots/classic.png" width="680" alt="Classic dark keyboard with English word completions and a blue pointing stick"></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/fluent-light.png">
+  <img src="docs/screenshots/fluent-dark.png" width="660" alt="Fluent keyboard with the suggested word highlighted above the keys">
+</picture></p>
 
 <p align="center"><strong>Android 8.0+</strong> &nbsp; · &nbsp; 18 layouts &nbsp; · &nbsp; Offline predictions &nbsp; · &nbsp; <a href="LICENSE">GPL v3 or later</a></p>
 
@@ -68,11 +71,29 @@ For longer sentences, open **文節**. Move a phrase boundary by one syllable, c
 
 ## Make it yours
 
-| Modern Glass | Modern Droid |
+| Metro | Fluent |
 | :---: | :---: |
-| ![Spanish keys in Modern Glass](docs/screenshots/glass.png) | ![Light Modern Droid keyboard with a violet accent](docs/screenshots/droid.png) |
+| ![Metro keyboard with flat tiles and a cyan accent](docs/screenshots/metro-dark.png) | ![Fluent keyboard with rounded keys and gold accents](docs/screenshots/fluent-dark.png) |
+| Flat tiles, light lettering and swipeable settings pages | Layered keys, a highlighted suggestion and grouped settings |
 
-Choose **Classic**, **Modern Glass** or **Modern Droid**. Pick a Metro accent, use a custom colour or take one from a background photo. Switch between light, dark and pure black, follow Android’s theme or schedule dark hours. Save profiles and set overrides for individual apps.
+**Metro** is the default. Tap **Try Fluent** on the start page to change the keyboard and settings together. To switch back, tap **Metro** at the top of Fluent settings. Both options are also under **Appearance → Theme**.
+
+<p align="center">
+  <img src="docs/screenshots/settings-dark.png" width="32%" alt="Fluent home with search and theme controls">
+  <img src="docs/screenshots/appearance-light.png" width="32%" alt="Light Appearance page with live keyboard preview">
+  <img src="docs/screenshots/settings-dark-wide.png" width="67%" alt="Two columns of settings on a wide screen">
+</p>
+
+**Appearance** shows a live preview. Choose one of 20 accents, enter a custom colour or sample a background picture. Fluent also supports Android wallpaper colours on Android 12 and later. Follow the system, schedule dark hours or choose light or dark manually. Pure black and high contrast are available in both themes.
+
+The keyboard keeps the same touch targets when you change themes. On a wide display, Fluent puts setup and personalisation beside typing tools and management. The split keyboard has its own independent setting.
+
+<details>
+<summary><strong>Upgrading from an earlier version</strong></summary>
+
+Classic becomes Metro. Modern Glass and Modern Droid become Fluent. The same mapping applies when you load an older profile or restore a backup. Custom accents carry over. Use **Accent colour → Back to the theme colour** to return to the default. If your background picture supplies the accent, turn off **Accent colour from the picture** as well.
+
+</details>
 
 ### Motion and feedback
 
@@ -135,6 +156,8 @@ git clone https://github.com/Licht-Kreis/Zwielicht-Keyboard.git
 cd Zwielicht-Keyboard
 ./gradlew testDebugUnitTest assembleDebug
 ```
+
+To compare a debug build with an installed release, run `./gradlew -PpreviewInstall=true assembleDebug`. Android lists the second keyboard as **Zwielicht Preview** (`com.zwielicht.keyboard.preview`). It has separate settings and learned words. To regenerate the theme screenshots, run `./gradlew testDebugUnitTest --tests '*SurfaceTest'` and look in `app/build/showcase/`.
 
 Find the debug APK under `app/build/outputs/apk/debug/`. For the full Japanese dictionary, run the following from the repository root in Bash or WSL with Python 3, curl and bzip2 installed.
 

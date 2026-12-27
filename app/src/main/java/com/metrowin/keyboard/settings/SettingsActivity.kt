@@ -4,26 +4,58 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.metrowin.keyboard.KeyboardApp
 import com.metrowin.keyboard.R
 
 /** The settings: a pivot home page (see [HomeFragment]) and, under it, one preference fragment per screen under a big light title like a Windows Phone page. */
-class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
+class SettingsActivity : SurfaceActivity(), PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
     private var titleView: TextView? = null
     private var titleAnim: android.animation.Animator? = null
     private var titleText = ""        // what the big title says now (the header begins with the name of the app)
     private var titleDepth = 0
     private var titleReady = false     // the first change (the home page hiding it) is not animated: the whole screen is turning in
 
+    private var bar: LinearLayout? = null
+    private var appearance = ""
+    private fun appearanceKey(): String {
+        val p = KeyboardApp.of(this).prefs
+        return listOf(p.themeStyle, p.themeMode, p.customAccent, p.dynamicColor, p.sp.contains(com.metrowin.keyboard.K.ACCENT_INDEX),
+            p.accentIndex, p.oledBlack, p.highContrast, p.imageBackground, p.pictureAccent, p.usePictureAccent,
+            if (p.themeMode == "schedule") com.metrowin.keyboard.theme.KeyboardTheme.inDarkHours(p.darkFrom, p.darkTo) else null).joinToString()
+    }
+
+    private val refresh = Runnable {
+        if (!isFinishing && !isDestroyed && appearance != appearanceKey()) recreate()
+    }
+    private val changes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        if (appearance != appearanceKey()) {
+            window.decorView.removeCallbacks(refresh)
+            window.decorView.postDelayed(refresh, 90)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        KeyboardApp.of(this).prefs.sp.registerOnSharedPreferenceChangeListener(changes)
+        if (appearance != appearanceKey()) window.decorView.post(refresh)
+    }
+
+    override fun onStop() {
+        KeyboardApp.of(this).prefs.sp.unregisterOnSharedPreferenceChangeListener(changes)
+        window.decorView.removeCallbacks(refresh)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appearance = appearanceKey()
         setContentView(R.layout.activity_settings)
         val root = findViewById<LinearLayout>(R.id.settings_root)
         MetroUi.applyInsets(root)
         val header = MetroUi.header(this, getString(R.string.app_name))
+        bar = header
         titleView = header.findViewById(R.id.header_title)
         titleText = getString(R.string.app_name).lowercase()
         root.addView(header, 0)
@@ -42,6 +74,11 @@ class SettingsActivity : AppCompatActivity(), PreferenceFragmentCompat.OnPrefere
     override fun onTitleChanged(title: CharSequence?, color: Int) {
         super.onTitleChanged(title, color)
         val v = titleView ?: return
+        if (palette.fluent) {
+            bar?.visibility = if (title.isNullOrEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+            v.text = title
+            return
+        }
         val text = if (title.isNullOrEmpty()) "" else title.toString().lowercase()
         if (text == titleText) return
         titleText = text

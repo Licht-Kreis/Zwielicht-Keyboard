@@ -172,11 +172,11 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         colors = c
         setBackgroundColor(c.background)
         listOf(back, swap, historyBtn).forEach { it.colors = c; it.invalidate() }
-        srcBtn.setTextColor(c.text); tgtBtn.setTextColor(c.accent)
+        srcBtn.setTextColor(c.text); tgtBtn.setTextColor(c.accentInk)
         sourceCard.background = card(c, false); resultCard.background = card(c, true)
-        sourceLabel.setTextColor(c.subtle); resultLabel.setTextColor(c.accent); counter.setTextColor(c.subtle)
+        sourceLabel.setTextColor(c.subtle); resultLabel.setTextColor(c.accentInk); counter.setTextColor(c.subtle)
         source.setTextColor(c.subtle); result.setTextColor(c.text)
-        retry.setTextColor(c.accent); settingsLink.setTextColor(c.accent)
+        retry.setTextColor(c.accentInk); settingsLink.setTextColor(c.accentInk)
         paint()
         langs.notifyDataSetChanged(); history.notifyDataSetChanged()
     }
@@ -353,7 +353,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
             if (e == null) { tv.text = context.getString(R.string.tr_history_empty); tv.setOnClickListener(null); return }
             val head = TranslateLanguages.name(e.from.substringBefore('-')) + " → " + TranslateLanguages.name(e.to)
             tv.text = android.text.SpannableStringBuilder(head + "\n").apply {
-                setSpan(android.text.style.ForegroundColorSpan(c?.accent ?: 0), 0, head.length, 0)
+                setSpan(android.text.style.ForegroundColorSpan(c?.accentInk ?: 0), 0, head.length, 0)
                 append(e.source.replace('\n', ' ')).append("\n").append(e.result.replace('\n', ' '))
             }
             tv.setOnClickListener {

@@ -28,7 +28,7 @@ is enabled. Horizontal and vertical movement totals are relative to the current 
 
 ## Device checks
 
-- Check Classic, Glass and Droid with the stick on both sides. Change the accent and custom stick colour.
+- Check Metro and Fluent in both light and dark modes with the stick on both sides. Change the accent and custom stick colour.
 - Test high contrast, large text and disabled animations. Release the stick during a fast direction change.
 - Select forward and backward, then lift either finger first. Verify that the modifier never types a key.
 - Test the eight accessibility actions with TalkBack in single-line and multiline editors.

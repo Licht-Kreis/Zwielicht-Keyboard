@@ -9,7 +9,7 @@ import org.junit.Test
 class CompassRefinementTest {
     private fun theme(style: ThemeStyle, dark: Boolean, bar: Int, accent: Int) =
         KeyboardColors(style, dark, bar, bar, 0, 0, 0, if (dark) -1 else 0xff000000.toInt(),
-            0, accent, 0, 0, 0, 0f, 0f, style == ThemeStyle.GLASS)
+            0, accent, 0, 0, 0, 0f, 0f, style == ThemeStyle.FLUENT)
 
     private fun contrast(a: Int, b: Int): Double {
         val x = ColorMath.luminance(a)
@@ -29,7 +29,7 @@ class CompassRefinementTest {
     }
 
     @Test fun customStickColourOverridesTheThemeAndCanReturnToSync() {
-        val c = theme(ThemeStyle.CLASSIC, true, 0xff000000.toInt(), 0xff00ffff.toInt())
+        val c = theme(ThemeStyle.METRO, true, 0xff000000.toInt(), 0xff00ffff.toInt())
         assertEquals(0xffffff00.toInt(), CompassPalette(c, 0x80ffff00.toInt(), false).accent)
         assertEquals(c.accent, CompassPalette(c, 0, false).accent)
         assertEquals(c.bar, CompassPalette(c, 0, false).background)

@@ -30,7 +30,7 @@ class ShotTest {
     @Test fun drawsEveryLook() {
         val app = ApplicationProvider.getApplicationContext<KeyboardApp>()
         val out = File("build/shots").apply { mkdirs() }
-        for (style in listOf("classic", "glass", "droid")) for (mode in listOf("dark", "light")) {
+        for (style in listOf("metro", "fluent")) for (mode in listOf("dark", "light")) {
             app.prefs.sp.edit().clear().putString(K.THEME_STYLE, style).putString(K.THEME_MODE, mode).commit()
             val kb = KeyboardView(app)
             kb.setColors(KeyboardTheme.resolve(app, app.prefs, false, null))
@@ -57,7 +57,7 @@ class ShotTest {
     @Test fun drawsTheWholeKeyboardAndPanels() {
         val app = ApplicationProvider.getApplicationContext<KeyboardApp>()
         val out = File("build/shots").apply { mkdirs() }
-        for (style in listOf("classic", "glass", "droid")) {
+        for (style in listOf("metro", "fluent")) {
             app.prefs.sp.edit().clear().putString(K.THEME_STYLE, style).putString(K.THEME_MODE, "dark").commit()
             val c = KeyboardTheme.resolve(app, app.prefs, true, null)
             val kb = KeyboardView(app)
@@ -78,7 +78,7 @@ class ShotTest {
             col.draw(Canvas(bmp))
             File(out, "full-$style.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
-        app.prefs.sp.edit().clear().putString(K.THEME_STYLE, "classic").commit()
+        app.prefs.sp.edit().clear().putString(K.THEME_STYLE, "metro").commit()
         val c = KeyboardTheme.resolve(app, app.prefs, true, null)
         val tut = TutorialPanel(app).also { it.setColors(c); it.open(Tutorial.startIndex(1)) }
         render(tut, 1080, 760, File(out, "panel-tutorial.png"))

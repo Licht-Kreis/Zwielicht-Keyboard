@@ -11,8 +11,7 @@ internal class CompassPalette(colors: KeyboardColors, custom: Int, highContrast:
     private val bar = ColorMath.withAlpha(colors.bar, 255)
     val background = when {
         highContrast || bar == paper -> paper
-        colors.style == ThemeStyle.GLASS -> ColorMath.mix(ColorMath.mix(bar, paper, 0.20f), source, 0.08f)
-        colors.style == ThemeStyle.DROID -> ColorMath.mix(bar, source, 0.05f)
+        colors.style == ThemeStyle.FLUENT -> ColorMath.mix(bar, source, 0.05f)
         else -> bar
     }
     private val contrastInk = if (ColorMath.luminance(background) > 0.179) 0xFF000000.toInt() else -1

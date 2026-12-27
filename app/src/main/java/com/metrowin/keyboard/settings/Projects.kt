@@ -44,8 +44,8 @@ class ProjectsFragment : TurnstileFragment() {
         val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad, 0, pad, 0) }
         head.addView(
             TextView(c).apply {
-                text = p.initial; gravity = Gravity.CENTER; textSize = 24f; setTextColor(0xFFFFFFFF.toInt()); typeface = Fonts.light(c)
-                setBackgroundColor(MetroUi.accent(c)); contentDescription = null
+                text = p.initial; gravity = Gravity.CENTER; textSize = 24f; setTextColor(SurfaceUi.palette(c).onAccent); typeface = Fonts.light(c)
+                setBackgroundColor(SurfaceUi.palette(c).accent); contentDescription = null
             },
             LinearLayout.LayoutParams(c.dp(56f).toInt(), c.dp(56f).toInt()),
         )

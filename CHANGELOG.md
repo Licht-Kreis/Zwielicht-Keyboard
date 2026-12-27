@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Metro and Fluent
+
+- Choose a theme for both the keyboard and settings. Metro keeps the flat tiles and swipeable pages. Fluent adds rounded keys, a highlighted suggestion, a subtle ribbon background and grouped settings with two columns on wide screens.
+- Classic settings migrate to Metro. Glass and Droid migrate to Fluent, including in older profiles and backups. A saved profile can restore its default accent even after using a custom colour in another profile.
+- Preview the keyboard in Appearance and Size. The preview follows one-handed alignment, landscape dimensions, key text size, suggestion strip height and pointing stick position.
+- Improve contrast on pressed keys and panel controls. High contrast hides the decorative background. Long symbol menus fit narrow screens and panel buttons support accessibility clicks.
+- Keep your place in guided setup when rotating or unfolding the phone. Back skips completed steps, and the tutorial leaves space for the page number on narrow screens.
+- Build an optional second debug installation with `-PpreviewInstall=true` to compare changes without replacing the stable keyboard.
+
 ### Panel reliability and privacy
 
 Adapted from [MetroWin 26.3.4S](https://github.com/developerkenshi-coder/MetroWin-Keyboard/commit/96906b79c0a3d78e91da5ee3b4f82884b4684c56).

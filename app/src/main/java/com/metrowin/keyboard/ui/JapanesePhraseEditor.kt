@@ -157,7 +157,10 @@ internal class JapanesePhraseEditor(
                 setSingleLine()
                 setPadding(pad, 0, pad, 0)
                 isSelected = selected
-                setBackgroundColor(if (selected) palette.accent else palette.key)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (selected) palette.accent else palette.key)
+                    cornerRadius = ctx.dp(palette.cornerDp)
+                }
                 setTextColor(if (selected) palette.onAccent else palette.text)
                 setOnClickListener { if (draft === state) select(i) }
             }

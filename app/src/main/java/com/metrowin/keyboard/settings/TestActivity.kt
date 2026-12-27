@@ -6,11 +6,10 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
-import androidx.appcompat.app.AppCompatActivity
 import com.metrowin.keyboard.R
 
 /** A plain text box to try the keyboard in, right after turning it on. */
-class TestActivity : AppCompatActivity() {
+class TestActivity : SurfaceActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = (resources.displayMetrics.density * 24).toInt()
@@ -23,11 +22,12 @@ class TestActivity : AppCompatActivity() {
             setPadding(pad, pad, pad, pad)
             background = null
             textSize = 20f
-            typeface = com.metrowin.keyboard.ui.Fonts.light(this@TestActivity)
+            typeface = if (palette.fluent) com.metrowin.keyboard.ui.Fonts.regular(this@TestActivity) else com.metrowin.keyboard.ui.Fonts.light(this@TestActivity)
             setTextColor(MetroUi.fg(this@TestActivity)); setHintTextColor(MetroUi.subtle(this@TestActivity))
             requestFocus()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         turnstileIn(savedInstanceState)
-        MetroUi.applyInsets(root)    }
+        MetroUi.applyInsets(root)
+    }
 }

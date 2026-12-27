@@ -219,7 +219,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
             val label = listOfNotNull(kind?.let { kindLabel(it) }, item.tag?.let { "#$it" }, if (item.expires > 0) context.getString(R.string.clip_temporary) else null).joinToString("  ·  ")
             h.badge.visibility = if (label.isEmpty()) GONE else VISIBLE
             h.badge.text = label
-            h.badge.setTextColor(c?.accent ?: 0xFFFFFFFF.toInt())
+            h.badge.setTextColor(c?.accentInk ?: 0xFFFFFFFF.toInt())
             if (item.image) {
                 h.thumb.visibility = View.VISIBLE
                 h.text.text = ""
@@ -321,6 +321,6 @@ class MiniField(context: Context) : FrameLayout(context) {
         addView(android.widget.ScrollView(context).apply { addView(box) }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    fun setColors(c: KeyboardColors) { setBackgroundColor(c.background); label.setTextColor(c.accent); text.setTextColor(c.text) }
+    fun setColors(c: KeyboardColors) { setBackgroundColor(c.background); label.setTextColor(c.accentInk); text.setTextColor(c.text) }
     fun show(prompt: String, value: String) { label.text = prompt; text.text = value + "▏" }
 }

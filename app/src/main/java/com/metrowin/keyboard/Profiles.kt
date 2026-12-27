@@ -41,6 +41,12 @@ class Profiles(private val prefs: Prefs, private val file: File) {
     fun apply(name: String): Boolean {
         val snap = read().optJSONObject(name) ?: return false
         val e = prefs.sp.edit()
+        // A missing theme key in a snapshot means the default, including Fluent's own accent.
+        // Never inherit a previous profile's custom colour or dark hours.
+        for (key in listOf(K.THEME_STYLE, K.THEME_MODE, K.DARK_FROM, K.DARK_TO, K.CUSTOM_ACCENT,
+            K.ACCENT_INDEX, K.DYNAMIC_COLOR, K.OLED_BLACK, K.HIGH_CONTRAST, K.USE_PICTURE_ACCENT)) {
+            if (!snap.has(key)) e.remove(key)
+        }
         for (k in snap.keys()) {
             if (k in skip) continue
             val a = snap.optJSONArray(k) ?: continue
@@ -51,6 +57,7 @@ class Profiles(private val prefs: Prefs, private val file: File) {
             }
         }
         e.putString(CURRENT, name).apply()
+        prefs.migrateTheme()
         return true
     }
 

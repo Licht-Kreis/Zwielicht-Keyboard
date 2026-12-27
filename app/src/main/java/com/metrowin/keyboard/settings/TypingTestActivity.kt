@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import com.metrowin.keyboard.KeyboardApp
 import com.metrowin.keyboard.R
 import com.metrowin.keyboard.ui.Fonts
@@ -20,7 +19,7 @@ import java.util.Locale
  * A short typing test with the keyboard: a sentence to copy, the clock starting at the first letter. At the end it says the speed in
  * words a minute (five letters make a word) and how many letters were right, and keeps the result so progress can be seen in Statistics.
  */
-class TypingTestActivity : AppCompatActivity() {
+class TypingTestActivity : SurfaceActivity() {
     private lateinit var sentence: TextView
     private lateinit var input: EditText
     private lateinit var result: TextView
@@ -32,7 +31,7 @@ class TypingTestActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24f).toInt(), dp(16f).toInt(), dp(24f).toInt(), dp(16f).toInt()) }
         MetroUi.applyInsets(root)
-        root.addView(MetroUi.label(this, getString(R.string.typing_test_title).lowercase(), 40f, MetroUi.fg(this), Fonts.light(this)))
+        root.addView(if (palette.fluent) MetroUi.header(this, getString(R.string.typing_test_title)) else MetroUi.label(this, getString(R.string.typing_test_title).lowercase(), 40f, MetroUi.fg(this), Fonts.light(this)))
         sentence = MetroUi.label(this, "", 22f, MetroUi.accent(this), Fonts.light(this)).apply { setPadding(0, dp(16f).toInt(), 0, dp(16f).toInt()) }
         root.addView(sentence)
         input = EditText(this).apply { textSize = 20f; hint = "…"; isSingleLine = false; gravity = Gravity.TOP or Gravity.START; minLines = 2 }

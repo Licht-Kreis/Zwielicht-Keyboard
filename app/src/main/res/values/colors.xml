@@ -6,4 +6,6 @@
     <color name="metro_fg">#000000</color>
     <color name="metro_subtle">#666666</color>
     <color name="metro_tile">#E6E6E6</color>
+    <color name="fluent_base">#E6EAF5</color>
+    <color name="fluent_control">#765411</color>
 </resources>
