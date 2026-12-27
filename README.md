@@ -1,134 +1,157 @@
 <h1 align="center">Zwielicht Keyboard</h1>
 
-<p align="center">
-  <b>The Windows Phone keyboard, on Android, with a sound for every kind of key, suggestions almost everywhere and a split layout for tablets and foldables.</b><br>
-  Flat Metro keys, big light type, swipe typing, translation, GIFs, clipboard history, voice typing.<br>
-  Free software. No ads, no analytics, no trackers: what you type stays on your phone.
-</p>
+<p align="center"><strong>Windows Phone typing for Android</strong><br>
+Flat keys, a flickable suggestion strip and a pointing stick under your thumb.</p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1ba1e2"></a>
-  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-1ba1e2">
-  <img alt="Languages: 18" src="https://img.shields.io/badge/layouts-18-1ba1e2">
+  <a href="https://github.com/Licht-Kreis/Zwielicht-Keyboard/releases/latest"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
+  <a href="#get-started">Setup</a> &nbsp; · &nbsp;
+  <a href="#typing-in-japanese">Japanese</a> &nbsp; · &nbsp;
+  <a href="#make-it-yours">Appearance</a> &nbsp; · &nbsp;
+  <a href="#build-from-source">Build</a>
 </p>
 
-<p align="center"><b>English</b></p>
+<p align="center"><img src="docs/screenshots/classic.png" width="680" alt="Classic dark keyboard with English word completions and a blue pointing stick"></p>
 
-> **This is a fork.** It is based on [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) by developerkenshi-coder, whose work this project builds on and whose design it keeps. Zwielicht Keyboard has its own Android application ID (`com.zwielicht.keyboard`) while retaining the original Kotlin namespace (`com.metrowin.keyboard`) to avoid a package-wide source move. It can therefore be installed alongside the original; settings and app data remain separate. Use *Backup* to carry your settings across. It is not affiliated with or endorsed by the original project. See [What is different](#what-is-different) for exactly what was added and changed.
+<p align="center"><strong>Android 8.0+</strong> &nbsp; · &nbsp; 18 layouts &nbsp; · &nbsp; Offline predictions &nbsp; · &nbsp; <a href="LICENSE">GPL v3 or later</a></p>
 
-<p align="center"><img src="docs/screenshots/looks.png" width="92%" alt="Classic, Modern Glass and Modern Droid"></p>
+## Get started
 
-<p align="center">
-  <img src="docs/screenshots/home.png" width="24%" alt="The home page with the calibration tile">
-  <img src="docs/screenshots/typing.png" width="24%" alt="The keyboard">
-  <img src="docs/screenshots/calibration.png" width="24%" alt="Calibration result">
-  <img src="docs/screenshots/settings.png" width="24%" alt="Settings">
-</p>
+1. Download the APK from the [latest stable release](https://github.com/Licht-Kreis/Zwielicht-Keyboard/releases/latest) and open it on your phone.
+2. Open **Zwielicht Keyboard**. Follow the setup prompts to enable it in Android and select it as your keyboard.
+3. Open **Settings → Languages and dictionaries** and choose your layouts. Try the tutorial in the app or open **Help** from the keyboard.
 
-## What is different
+Already using MetroWin? The two keyboards install side by side and keep separate data. Use **Backup** to move your settings. **Settings → Updates** checks this fork for new releases. Tap a version notice in the suggestion strip to review it.
 
-Compared with the original MetroWin Keyboard. This fork incorporates the upstream 26.3S feature set alongside the additions and changes below; the full history is in [CHANGELOG.md](CHANGELOG.md).
+## Type with both thumbs
 
-**Added**
+![Wide split keyboard with a number row and English and Spanish enabled](docs/screenshots/split.png)
 
-- **Japanese** (*Settings → Languages and dictionaries → 日本語*): a QWERTY keyboard where you type rōmaji and it becomes kana as you go (*konnichiha* is こんにちは, *kitte* is きって, a doubled consonant is a small っ, *nn* is ん), with 、 and 。 beside the space bar and ー on the bottom row. Its dictionary-based kana-to-kanji conversion offers ranked candidates for the whole reading, along with alternatives for the first phrase so longer text can be converted a phrase at a time. Hiragana and katakana remain available as candidates too. Space commits the first candidate without adding a trailing space; when a first-phrase candidate is chosen, the remaining text stays in composition for the next conversion. Enter commits the reading as kana. The keyboard remembers chosen conversions to improve future candidate ranking. Japanese settings let you manage additional dictionaries, including SKK, Mozc / Google Japanese Input user dictionaries and custom dictionary packs.
-- **A new look for dictation.** The microphone takes the far left of the bar while you dictate, next to "Listening…" with three softly pulsing dots, and a flat Metro waveform in the middle moves with what the phone hears. The clipboard button on the right is no longer covered. Pressing **space or backspace stops dictation** (a setting: any key, or none, are the other choices), and what was heard stays in the field.
-- **A microphone that is always there** (*Settings → Voice typing → Microphone on the bar*): at the far left of the bar, as on Windows Phone 10.
-- **A responsive strip of suggestions** (*Settings → Suggestions and learning → More suggestions*): up to twelve candidates on a strip that slides sideways, as on Windows 10 Mobile. Depending on the available width, up to three, five or seven can be visible at once. The cells adapt to the actual candidate lengths, so long words get room instead of being shortened with ellipses; when the words need more space, fewer are shown. For ordinary suggestions, the word the keyboard will use is bold in the middle (*teh* → **the**); the likeliest alternatives sit nearest to it. The strip follows your finger or continues when thrown, without pages. The bold word has a notch: the strip hangs back a little as it passes, catches it if it is slow, and gives a strong tick of vibration; the other words give a light one as they pass the middle. Japanese conversions and emoji remain in their ranked order from the left. The microphone, three dots and quick button stay put. Small dots under the words show where you are on the strip.
-- **Turnstile animation** (*Settings → Appearance*, off by default): the keys swing when you switch to symbols and when you return from the emoji or another panel. The keyboard itself appears immediately, without an entrance animation; the suggestion bar can still play its brief introduction when the setting is enabled. The transitions are short and are not played when the system's animations are off.
-- **Page turns in the settings** (*Settings → Appearance → Animations in the settings*, on by default): every screen of the settings turns in and out like a Windows Phone page, with the title in step, when it opens and when you go back; the settings turn in when the app starts. Back returns to the section you were on (Start, Settings or About), at the place where you left it.
-- **A contextual text-editing bar**: a row below the suggestions provides Undo, Redo, Select, Cut, Copy, Paste and access to the full Edit panel. It can appear automatically with a selection or remain available, adapts its button layout to the screen, centres the buttons on wide displays and scrolls horizontally when space is limited. It slides in and out without repeatedly resizing the keyboard window; it is hidden in password fields.
-- **A quick button you can remove**: choose *None* in *Settings → Typing → Quick button* and the suggestions get the room (the clipboard stays in the toolbox).
-- **A sound for each kind of key** (*Settings → Sound and vibration → Your own sounds, key by key*): letters and symbols, the space bar, backspace, enter, and shift / ?123 / emoji / language can each have an audio file of your own. A group without a file plays the "one sound for every key" file if you chose one, and the built-in click otherwise, so you can replace the space bar alone. *Remove my sounds* goes back to the built-in click. The files are part of the backup.
-- **Split keyboard** (*Settings → Size and layout → Split keyboard*): two halves with a gap between them, for typing with both thumbs on a big screen. *Automatic* splits on tablets and unfolded foldables (a screen of 600 dp or more on its smaller side, so a phone turned sideways stays whole) and looks again when you fold or unfold; *Always* and *Off* are there too, and the gap is adjustable. The space bar becomes half under each thumb, shift, backspace and enter still reach the outer edges, and the number pad is never split. The preview in the settings shows it.
-- **Suggestions fade** (*Settings → Suggestions and learning → Fade suggestions in and out*): a word that appears, goes or is replaced on the bar fades in and out over a fraction of a second. A word that is only getting longer as you type changes at once, so the bar does not blur while you write. It can be switched off, and it does nothing when the system's animations are off.
-- **Emoji panel performance:** supported-emoji indexing runs in the background, so the panel can open without waiting for the full index. Text emoticons are available immediately and the supported emoji appear when indexing finishes; emoji-only preference changes no longer require a full keyboard refresh.
-- **Tutorial pages** for the new features, and the voice page brought up to date.
+**Split layout** brings the keys within reach on a tablet or unfolded phone. Automatic mode switches at a smallest screen width of 600 dp. Adjust the centre gap, force a split on a smaller display or dock a narrower keyboard to either side. Portrait and landscape can have different key heights, spacing and number rows.
 
-**Changed**
+**Suggestions** combine up to four active languages. Swipe sideways through as many as twelve candidates, tap a correction or keep your spelling. Swipe across the letters to type a word, hold a key for accents and symbols, or type `:dog` to find an emoji.
 
-- **Updates come from this fork.** The update check (and the *Settings → Updates* screen) now looks at [Licht-Kreis/Zwielicht-Keyboard](https://github.com/Licht-Kreis/Zwielicht-Keyboard), not the original project.
-- **The "Other projects" screen is now "On GitHub"**: the author's profile ([Reisbyfe](https://github.com/Reisbyfe)) and the [Licht Kreis](https://github.com/Licht-Kreis) organization.
-- **Suggestions show almost everywhere.** Before, the bar worked only in plain text fields and went blank wherever an app asked for "no suggestions", as some apps do in their search, chat and login fields. Now the words show in every field where words are typed, never in password fields. That request is about corrections, which stay off in those fields; *Always show suggestions* (on by default) can be turned off to respect it fully. E-mail and web address fields get completion only: no correction and no learning, and nothing is guessed before the first letter. Number and phone pads and fields that take raw keys show nothing, as before.
-- **The bar is steadier.** A second language that is still loading no longer holds up the words of the language you are typing in, and a failure in the engine shows what you typed instead of leaving the bar stale or empty.
-- **One sound for every key** now clears the sounds chosen key by key, so what you pick last is what you hear.
-
-The typing engine, smart correction, calibration, clipboard, translation, GIFs, emoji, voice typing, backup, the other 17 layouts and the three looks build on the original project. The launcher theme import and live theme synchronization have been removed; a small compatibility exception still disables suggestions, automatic capitals and personal learning in MetroWin Launcher search fields.
-
-## Install
-
-You can check the releases tab on this repository or build it from source (below), then open the APK on your phone (allow your browser or file manager to install unknown apps).
-
-1. Open **Zwielicht Keyboard**. A guided set-up turns the keyboard on and selects it, noticing by itself when each step is done.
-2. A tutorial is in the app and inside the keyboard (the three dots, then **?**).
-3. The keyboard looks for new versions of **this fork** every 12 hours (*Settings → Updates*, can be switched off). It has a separate application ID from the original, so both apps can be installed together; their settings and app data are separate.
-
-**Publishing a release that the keyboard will find:** stable tags use the upstream calendar format: `vYY.MS` for the first stable release in a month, or `vYY.M.NS` for the second and later releases in that month (for example, `v26.12S`, then `v26.12.2S`). Run `./gradlew -q printReleaseVersion` to print the version to use; Gradle derives it and the monotonically increasing Android `versionCode` from existing tags, so no version number needs to be edited by hand. Tag the release commit with the printed value (prefixed by `v`). On that tagged commit, rebuilding retains the same version. The release workflow uploads `Zwielicht-Keyboard-<version>.apk` and `SHA256SUMS`. The in-app updater prefers the exact Zwielicht filename, still recognises older Zwielicht and MetroWin APK names, and never offers debug, unsigned or test builds. It picks the highest version among releases rather than relying on GitHub's `latest` flag, verifies the downloaded file against GitHub's SHA-256 digest (and `SHA256SUMS` when present), and offers an update only when it is newer than the installed version. Android also requires the same signing key.
-
-Android 8.0 (API 26) or newer.
-
-## Features
-
-**Typing**
-- Swipe typing, hold a key for accents, digits and symbols (hold time in ms, 200 by default), double space for a full stop, automatic capitals, and the **precision pointing stick** of Windows 10 Mobile (*Settings → Typing → Precision pointing stick*, on by default): a small dot where Shift, Z, ?123 and the next key meet (or, if you choose, on the right, by backspace and enter). Put your thumb on it and a pad opens; pull in any direction to move the cursor left, right, up or down, slowly for one letter at a time, faster the farther you pull, with a vibration that grows with the pull. The dot is in the accent colour or one of its own. While it is on, the space bar no longer moves the cursor (it does where the stick is not, as on the number pad).
-- **Two languages at once**: correction and prediction work in every active language together (up to four), so you can mix Italian and English without switching. It follows the words you just wrote, the one before and, when you type in the middle of a text, the one after; each word is learned by the language it belongs to.
-- **Symbols like Gboard**: three pages (numbers and common signs; maths, currencies and marks; quotes, fractions and the rest), with the currency of your language where the dollar is (€, £, zł, Kč, kr, lei, ₺, ₽, ₴, ₪). Hold the symbols key to open the emoji instead, and the emoji key can be removed to lengthen the space bar.
-- A colour preview of the key you press, as on Windows Phone.
-- Correction that **Backspace undoes** and learns from (smart: it weighs where your finger landed, the words around it and what you undid before; it offers a missing space), accent fixing, completion, next-word and phrase prediction, offensive words blocked (plus your own list).
-- Suggestions on the bar almost everywhere, except in password fields; learns from you, **on the phone only**, never in password fields; exportable and erasable.
-
-**Text editing**: select text in an app and use the contextual bar below the suggestions for Undo, Redo, Select, Cut, Copy, Paste or the full Edit panel. The row adapts to available width, remains comfortably tappable and can scroll horizontally on narrow displays.
-
-**Tools**, one tap from the bar. **SpaceTask**: hold the space bar and the tools rise out of it with an animation; slide to one without lifting the finger and let go. (With SpaceTask off, the three dots open the toolbox.) A **quick button** goes straight to the clipboard (or any tool you choose, or none), with a dot when something new was copied. The microphone can have a place of its own at the far left. With more than one language in use, a row of them comes out above the globe of the SpaceTask menu: slide up to the one you want and let go (let go on the globe itself for the next one, as before).
-- **The space bar tells you things** (*Settings → Typing*). It names the languages the suggestions come from, beside the language of the keys (*English / Español*), when several are mixed (*Languages on the space bar*, on). And, if you turn it on (*Speed and counts on the space bar*, off), it writes in small letters your typing speed in words per minute and the words and letters you have typed in the field you are in now: on a split keyboard the counts are on the left half and the speed on the right half. Nothing is counted in password fields or in incognito.
-- **Clipboard** history with a limit you choose, pinned items and **pictures**.
-- **Translate** the field, or what you just copied (handy for messages you received), between 40 languages. Google by default; Google Cloud, DeepL, LibreTranslate or MyMemory can be chosen.
-- **GIF** from a source you choose: GIPHY, Tenor, Klipy or Imgur (your own free key; a button opens the page to get it), a folder on the phone, or any JSON service you describe, with a content level from G to R.
-- **Emoji** and **classic emoticons** (`:-)`, kaomoji), with skin tones. The supported-emoji index is prepared in the background, so opening the panel does not have to wait for indexing to finish.
-- **Voice typing** with a "Listening…" bar and waveform, also continuous transcription, optionally on-device only; space or backspace stops it.
-
-**Calibration**: no other keyboard does this. Type a few sentences and the keyboard learns where *your* fingers land (the offset, the curve of your thumb, how far your taps spread), corrects your touches without moving the keys, makes them taller or the gaps smaller if you still miss, and puts each fix to work between one sentence and the next so you see it improve. Accented letters are part of the test. Nothing is kept until you apply it.
-
-**Smart correction**: a small model that runs on the phone fixes typos from where your finger landed, how likely each slip is on the keyboard, how common the word is, the word before it and the corrections you undid. Two equally likely fixes are shown, not applied. A missing space is offered.
-
-**Backup**: one file with everything the app keeps (settings, learned words, dictionaries, clipboard); restore it on another phone or after reinstalling with another signature.
-
-**Languages**: 18 layouts included (English, Italiano, Español, Français, Deutsch, Português, Nederlands, Polski, Türkçe, Русский, Українська, Ελληνικά, Čeština, Svenska, Română, العربية, עברית, 日本語). Any other layout is a small text file ([docs/LAYOUTS.md](docs/LAYOUTS.md)); any dictionary can be imported (word lists, frequency lists, Hunspell `.dic`). Japanese includes its own conversion dictionary; for the other language layouts, only small starter word lists are bundled (en, it, es, fr, de, pt), so import a full dictionary for the best predictions.
-
-**Looks**: *Classic* (flat Windows Phone), *Modern Glass*, *Modern Droid* (Material You colours on Android 12+), dark / light / system, 20 Windows Phone colours or your own, pure black, a photo behind the keys (its colour becomes the accent), and, optionally, a keyboard that follows the colour of the app under it.
-
-**Size**: a live preview, key height (portrait and landscape), keyboard width with left / centre / right position, key spacing, number row on or off, a **split keyboard** for tablets and foldables, and an automatic calibration that learns from a few typed sentences where your fingers land.
-
-**Feedback**: a Windows Phone style click (synthesised, nothing of Microsoft's inside), Android's sound, or your own files, **one for every key or a different one for letters, space, backspace, enter and the other keys**; vibration with adjustable strength.
-
-## Privacy and permissions
-
-No analytics, ads or trackers. The full list is in [PRIVACY.md](PRIVACY.md).
-
-| Permission | Why |
+| Try this | What happens |
 | --- | --- |
-| `RECORD_AUDIO` | Voice typing only; asked when you tap the microphone |
-| `INTERNET` | Only for GIFs and translation, from the service you chose, when you ask; and the update check, which asks this fork's repository on GitHub every 12 hours (can be switched off) |
-| `REQUEST_INSTALL_PACKAGES` | Only to open the installer on a new version you chose to download in *Settings → Updates* |
-| `RECEIVE_BOOT_COMPLETED` | Keeps the 12-hour update check after a restart |
-| `VIBRATE` | Key vibration |
+| Hold Space and slide to a tool | **SpaceTask** opens it when you lift your thumb. |
+| Slide up over the globe | Pick a language directly. Release on the globe to cycle. |
+| Type `@` and part of a name | Optional contact suggestions put matching favourites first. |
+| Enable speed and counts | The space bar shows your pace and the current field’s word and letter counts. |
+| Run calibration | A short typing exercise tunes touch detection while the key positions stay fixed. Live calibration can continue adjusting as you type. |
 
-Backups and device transfer are disabled for the app's data. The colour service is off until you turn it on in the accessibility settings, reads no text and sends nothing.
+<details>
+<summary><strong>Layouts and dictionaries</strong></summary>
+
+The interface is in English. The bundled layouts cover Arabic, Czech, Dutch, English, French, German, Greek, Hebrew, Italian, Japanese, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Turkish and Ukrainian.
+
+English, Spanish and German include extended offline dictionaries, with additional compound handling for German. French, Italian and Portuguese include starter lists. Import a word list, frequency list or Hunspell dictionary to expand coverage, or [create a layout](docs/LAYOUTS.md). Japanese uses its own conversion dictionary.
+
+</details>
+
+## Move the cursor and select text
+
+<p align="center"><img src="docs/screenshots/compass.png" width="620" alt="Cursor compass with a bearing tape, speed rail, SEL 6 and the editing action row"></p>
+
+Hold the dot near **Shift** and pull in the direction you want to move. Pull farther to speed up. Keep a second finger on the keyboard to extend a selection, then lift that finger to move normally.
+
+Turn on **Settings → Typing → Cursor compass** to see the bearing tape and speed rail. The keys dim while the stick is active. **SEL** shows the selection length when the editor supplies it and the field allows it. Move the stick to the right or give it its own colour. [Cursor controls and accessibility](docs/CURSOR_COMPASS.md)
+
+## Typing in Japanese
+
+| Compose in kana | Choose a conversion |
+| :---: | :---: |
+| ![Japanese keyboard with conversion suggestions for kanji](docs/screenshots/kana.png) | ![Expanded candidates for the reading かんじ](docs/screenshots/kanji.png) |
+
+Type `kanji` to compose **かんじ**. Press Space to accept the first candidate or tap the chevron to browse up to 48 choices, including **漢字** and **感じ**. In a compatible editor, Backspace within five seconds of a whole conversion reopens the reading and undoes that learning step.
+
+For longer sentences, open **文節**. Move a phrase boundary by one syllable, change just that phrase and confirm the sentence once. Personal learning can use the preceding accepted conversion to rank the next one. You can also choose katakana, full-width Latin text and Japanese number forms. [Japanese guide and dictionary setup](docs/JAPANESE.md)
+
+## Make it yours
+
+| Modern Glass | Modern Droid |
+| :---: | :---: |
+| ![Spanish keys in Modern Glass](docs/screenshots/glass.png) | ![Light Modern Droid keyboard with a violet accent](docs/screenshots/droid.png) |
+
+Choose **Classic**, **Modern Glass** or **Modern Droid**. Pick a Metro accent, use a custom colour or take one from a background photo. Switch between light, dark and pure black, follow Android’s theme or schedule dark hours. Save profiles and set overrides for individual apps.
+
+### Motion and feedback
+
+<p align="center"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/rainbow.png">
+  <img src="docs/screenshots/motion.gif" width="620" alt="Individual keys slide in, then rotate into place on the next entrance. Presses leave short trails of colour.">
+</picture></p>
+
+In **Settings → Appearance → Key animations**, choose how the keyboard arrives.
+
+| Motion | Individual keys | Whole keyboard |
+| --- | --- | --- |
+| **Turnstile** | Each key swings around a randomly chosen edge. | The page turns when switching layouts or returning from a panel. |
+| **Slide** | Each key glides in from its own direction with a short stagger. | The suggestion strip and keys slide up together. |
+
+Tap to start typing immediately. Add a **touch ripple** or a fading **afterglow**. For RGB lighting, choose a static rainbow, a moving wave or a random colour on each press. Adjust brightness, speed and fade time independently.
+
+<details>
+<summary><strong>See the static rainbow and explore sound options</strong></summary>
+
+![Static rainbow lighting on a dark keyboard](docs/screenshots/rainbow.png)
+
+Choose the synthesised click, Android sounds or your own audio. Assign different sounds to letters, Space, Backspace, Enter and function keys. Adjust vibration separately. High contrast turns off decorative key effects.
+
+</details>
+
+## Tools above the keys
+
+| Clipboard | Editing |
+| :---: | :---: |
+| ![Clipboard history with a masked sample code, link and note](docs/screenshots/clipboard.png) | ![Editing panel with selection and clipboard commands](docs/screenshots/edit.png) |
+
+- **Clipboard** keeps text and pictures, with search, tags, pins and expiry controls. Recognised codes, IBANs and long card-like numbers show only their ending in previews. Hold a card to reveal it. Masking changes the preview only.
+- **Editing** puts undo, redo, selection and quick settings in reach. A separate action row can appear automatically when you select text.
+- **Emoji and GIFs** have searchable panels. Scroll through emoji categories, or search a local GIF folder or a configured provider while the keyboard stays available.
+- **Translation** works with selected text, the field or the clipboard. Review the result before replacing, inserting or copying it.
+- **Dictation** shows live speech feedback. Choose how typing interrupts it and whether to use on-device recognition where available.
+
+<details>
+<summary><strong>See the scrollable emoji categories</strong></summary>
+
+![Emoji grid with a horizontally scrolling category row and fixed search and delete buttons](docs/screenshots/emoji.png)
+
+</details>
+
+## Privacy and backup
+
+No account, ads or analytics. Predictions, touch calibration and personal conversion history work on the device. Incognito and private-app rules let you turn off personal learning. The keyboard skips clipboard items marked sensitive by Android.
+
+Online GIF search and translation send the query or text to the provider you select. Live translation can send text while you type when enabled. Dictation uses your phone’s speech recogniser. Automatic update checks contact GitHub and can be disabled. Microphone, contacts and adaptive colour access are optional.
+
+Keep exported backups private. They can contain clipboard entries, learned words, conversion history and service keys. [Privacy and permissions](PRIVACY.md) · [Report a security issue](SECURITY.md)
 
 ## Build from source
 
-JDK 17 or newer and the Android SDK (platform 35).
+Use JDK 17, Android SDK platform 35 and Build Tools 36.0.0. The repository includes the Gradle wrapper. Use `gradlew.bat` in PowerShell.
 
 ```sh
-git clone <the address of this repository>
-cd <the cloned folder>
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # engine, keyboard and tutorial tests on the JVM
-./gradlew assembleRelease        # needs keystore.properties (see app/build.gradle.kts); -PsignWithDebugKey=true for a test build
+git clone https://github.com/Licht-Kreis/Zwielicht-Keyboard.git
+cd Zwielicht-Keyboard
+./gradlew testDebugUnitTest assembleDebug
 ```
 
-## License and credits
+Find the debug APK under `app/build/outputs/apk/debug/`. For the full Japanese dictionary, run the following from the repository root in Bash or WSL with Python 3, curl and bzip2 installed.
 
-GNU General Public License v3.0 or later ([LICENSE](LICENSE)). The original MetroWin Keyboard is by developerkenshi-coder, who also makes [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher); this fork keeps its licence and its history. Fonts are Open Sans (SIL Open Font License 1.1); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+```sh
+bash tools/ja/fetch_and_build.sh
+python3 tools/verify_release_dictionaries.py --require-japanese
+./gradlew testDebugUnitTest assembleRelease
+```
 
-This is an independent project. It is not affiliated with or endorsed by Microsoft or Google; Windows Phone is a trademark of Microsoft Corporation.
+The generated Japanese core is excluded from Git. The [release workflow](.github/workflows/release.yml) builds it and checks the packaged dictionaries. Local release builds are unsigned without signing configuration. Keep `keystore.properties` and your signing key outside version control. [Dictionary checks](tools/dictionaries/RELEASE_CHECKLIST.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+## Credits
+
+Zwielicht Keyboard is an independent fork of [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) by developerkenshi-coder. The Android app ID is `com.zwielicht.keyboard`. The Kotlin namespace remains `com.metrowin.keyboard`.
+
+The screenshots and motion sample use Zwielicht’s input service and Android views rendered with Robolectric native graphics and sample text.
+
+[GPL v3 or later](LICENSE) · [Open Sans, dictionaries and other third-party notices](THIRD_PARTY_NOTICES.md)
+
+Windows Phone is a Microsoft trademark. This project is independent of Microsoft and Google.

@@ -3,6 +3,7 @@ package com.metrowin.keyboard
 import android.os.Looper
 import android.text.InputType
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.EditText
@@ -12,6 +13,7 @@ import com.metrowin.keyboard.ime.MetroWinIME
 import com.metrowin.keyboard.layout.Key
 import com.metrowin.keyboard.layout.KeyType
 import com.metrowin.keyboard.ui.Slot
+import com.metrowin.keyboard.ui.Tool
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -52,6 +54,162 @@ class ImeTest {
         ime.onStartInput(info, false)
         ime.onStartInputView(info, false)
         idle()
+    }
+
+    private fun <T : View> find(v: View, type: Class<T>): T? =
+        if (type.isInstance(v)) type.cast(v) else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it), type) } }
+
+    private val panels = mapOf(
+        Tool.EMOJI to com.metrowin.keyboard.ui.EmojiPanel::class.java, Tool.CLIPBOARD to com.metrowin.keyboard.ui.ClipboardPanel::class.java,
+        Tool.GIF to com.metrowin.keyboard.ui.GifPanel::class.java, Tool.TRANSLATE to com.metrowin.keyboard.ui.TranslatePanel::class.java,
+        Tool.EDIT to com.metrowin.keyboard.ui.EditPanel::class.java, Tool.HELP to com.metrowin.keyboard.ui.TutorialPanel::class.java,
+    )
+
+    /** Android builds the keyboard again on a change of theme, rotation or font: every panel must open in the new one. */
+    @Test fun panelsStillOpenAfterTheViewIsBuiltAgain() {
+        panels.keys.forEach { ime.onTool(it); idle() }
+        val root = ime.onCreateInputView()
+        start()
+        for ((tool, type) in panels) {
+            ime.onTool(tool); idle()
+            assertEquals("$tool", View.VISIBLE, find(root, type)?.visibility)
+        }
+    }
+
+    @Test fun everyPanelIsAsTallAsTheKeyboard() {
+        val root = ime.onCreateInputView()
+        start()
+        root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST))
+        // The bar gives its room to the panel: the two together are what the panel fills.
+        val bar = (root as ViewGroup).getChildAt(0)
+        val h = ime.keyboardView!!.measuredHeight + bar.measuredHeight
+        assertTrue(h > bar.measuredHeight)
+        for ((tool, type) in panels) {
+            ime.onTool(tool); idle()
+            root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST))
+            assertEquals("$tool", h, find(root, type)?.measuredHeight)
+            assertEquals("$tool", View.GONE, bar.visibility)
+        }
+    }
+
+    @Test fun codesAndLongNumbersAreListedWithOnlyTheirEnd() {
+        val masked = com.metrowin.keyboard.clipboard.ClipKind::masked
+        assertEquals("•••• 56", masked("123456"))
+        assertEquals("•••• 1111", masked("4111 1111 1111 1111"))
+        assertEquals("•••• 3456", masked("IT60X0542811101000000123456"))
+        assertEquals("333 123 4567", masked("333 123 4567"))
+        assertEquals("ciao 123456", masked("ciao 123456"))
+    }
+
+    @Test fun aFailureInTheBackgroundOrInAPanelLeavesTheKeyboardWorking() {
+        ime.guarded { it.run() }.execute { error("boom") }
+        val root = ime.onCreateInputView()
+        start()
+        // A setting of the wrong type makes the tutorial fail while it opens.
+        app.prefs.sp.edit().putString(K.TUTORIAL_SEEN, "boom").commit()
+        ime.onTool(Tool.HELP); idle()
+        assertEquals(View.VISIBLE, ime.keyboardView!!.visibility)
+        assertNull(find(root, com.metrowin.keyboard.ui.TutorialPanel::class.java))
+        ime.onTool(Tool.EMOJI); idle()
+        assertEquals(View.VISIBLE, find(root, com.metrowin.keyboard.ui.EmojiPanel::class.java)?.visibility)
+    }
+
+    @Test fun aPanelTakenOutOfTheViewComesBack() {
+        val root = ime.onCreateInputView()
+        start()
+        ime.onTool(Tool.EMOJI); idle()
+        val panel = find(root, com.metrowin.keyboard.ui.EmojiPanel::class.java)!!
+        (panel.parent as android.view.ViewGroup).removeView(panel)
+        ime.onTool(Tool.EMOJI); idle()
+        assertSame(panel, find(root, com.metrowin.keyboard.ui.EmojiPanel::class.java))
+    }
+
+    @Test fun theKeyPreviewSitsAboveTheTopRowWithoutCoveringIt() {
+        // A top-row key 3 px down, a 46 px bar above: the preview is made lower and ends before the key.
+        val (top, h) = com.metrowin.keyboard.ui.KeyboardView.above(3f, 68f, 46f, 2f, 40f)
+        assertTrue(top >= -46f && top + h <= 3f)
+        // A key lower down has room for the whole of it.
+        assertEquals(68f, com.metrowin.keyboard.ui.KeyboardView.above(120f, 68f, 46f, 2f, 40f).second)
+    }
+
+    @Test fun gifsStillOpenAfterTheFieldChangesDuringASearch() {
+        val root = ime.onCreateInputView()
+        start()
+        ime.onTool(Tool.GIF); idle()
+        find(root, com.metrowin.keyboard.ui.GifPanel::class.java)!!.listener!!.onSearch()
+        assertEquals(View.VISIBLE, (ime.suggestionBar!!.parent as View).visibility)
+        type("cat")
+        start()
+        assertEquals(View.VISIBLE, ime.keyboardView!!.visibility)
+        ime.onTool(Tool.GIF); idle()
+        assertEquals(View.VISIBLE, find(root, com.metrowin.keyboard.ui.GifPanel::class.java)?.visibility)
+        assertSame(ime.keyboardView!!.parent, find(root, com.metrowin.keyboard.ui.GifPanel::class.java)?.parent)
+    }
+
+    @Test fun editModifiersBelongToOneEditor() {
+        val root = ime.onCreateInputView()
+        start()
+        ime.onTool(Tool.EDIT)
+        val callbacks = find(root, com.metrowin.keyboard.ui.EditPanel::class.java)!!.listener!!
+        for (key in listOf("ctrl", "alt")) {
+            callbacks.onAction(key)
+            assertEquals(true, callbacks.stateOf(key))
+        }
+        start(pkg = "com.example.other")
+        assertEquals(false, callbacks.stateOf("ctrl"))
+        assertEquals(false, callbacks.stateOf("alt"))
+        type("a")
+        assertEquals("a", text.lowercase())
+    }
+
+    @Test fun submittingGifSearchRestoresTheFullPanel() {
+        val root = ime.onCreateInputView()
+        start()
+        ime.onTool(Tool.GIF)
+        val gifs = find(root, com.metrowin.keyboard.ui.GifPanel::class.java)!!
+        gifs.listener!!.onSearch()
+        type("sun")
+        ime.onFunction(Key(KeyType.ENTER), false)
+        idle()
+        assertEquals("", text)
+        assertSame(ime.keyboardView!!.parent, gifs.parent)
+        assertEquals(View.INVISIBLE, ime.keyboardView!!.visibility)
+        assertEquals(View.GONE, (ime.suggestionBar!!.parent as View).visibility)
+        gifs.listener!!.onBack()
+        assertEquals(View.VISIBLE, ime.keyboardView!!.visibility)
+        assertEquals(View.VISIBLE, (ime.suggestionBar!!.parent as View).visibility)
+    }
+
+    @Test fun clipboardRemasksRevealedCodesWhenReopened() {
+        app.clipboard.clear(true)
+        app.clipboard.addText("125639")
+        val root = ime.onCreateInputView()
+        start()
+        fun layout() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST))
+            root.layout(0, 0, 1080, root.measuredHeight)
+        }
+        ime.onTool(Tool.CLIPBOARD)
+        layout()
+        val list = find(root, androidx.recyclerview.widget.RecyclerView::class.java)!!
+        fun shows(label: String): Boolean {
+            val matches = ArrayList<View>()
+            list.findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT)
+            return matches.isNotEmpty()
+        }
+        assertTrue(shows("•••• 39"))
+        assertFalse(shows("125639"))
+        assertTrue(list.getChildAt(0).performLongClick())
+        list.requestLayout()
+        layout()
+        assertTrue(shows("125639"))
+        ime.onTool(Tool.EDIT)
+        ime.onTool(Tool.CLIPBOARD)
+        list.requestLayout()
+        layout()
+        assertTrue(shows("•••• 39"))
+        assertFalse(shows("125639"))
     }
 
     private fun cacheNewVersion() {

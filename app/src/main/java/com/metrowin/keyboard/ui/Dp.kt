@@ -14,3 +14,21 @@ fun View.dp(v: Int) = context.dp(v.toFloat())
  * paragraph and, on the main thread, freezes the whole keyboard. Simple breaking is instant.
  */
 fun TextView.quickBreaks() { breakStrategy = Layout.BREAK_STRATEGY_SIMPLE; hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE }
+
+/** A scrolling text or list that does not fit says so: its bottom fades and the scroll bar stays. */
+fun android.widget.ScrollView.showsMore() {
+    isScrollbarFadingEnabled = false
+    isVerticalFadingEdgeEnabled = true
+    setFadingEdgeLength(dp(28f).toInt())
+}
+
+/** Comes in with a short fade, rising by [fromY] pixels. Always ends fully shown, whatever state it was left in. */
+fun View.appear(fromY: Float = 0f, ms: Long = 150) {
+    animate().cancel()
+    if (!isAttachedToWindow || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        alpha = 1f; translationY = 0f
+        return
+    }
+    alpha = 0.4f; translationY = fromY
+    animate().alpha(1f).translationY(0f).setDuration(ms).start()
+}

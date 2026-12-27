@@ -33,14 +33,25 @@ class KeyboardApp : Application() {
     fun cachedEngine(id: String): LanguageEngine? = engines.cached(id)
 
     /** Forget loaded engines (after a dictionary import or a change of the blocked words); they are rebuilt on next use. */
-    fun reloadEngines() { engines.reload { it.save() } }
+    @Synchronized fun reloadEngines() { engines.reload { it.save() } }
 
-    fun saveAll() { engines.snapshot().forEach { it.save() }; ja.flush(); stats.save() }
+    @Synchronized private fun saveEngines() {
+        engines.snapshot().forEach { it.save() }
+        ja.flush()
+    }
+
+    private val dictionaryWriter = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "dictionary-writer") }
+    fun saveAfterTyping() {
+        stats.save()
+        dictionaryWriter.execute { saveEngines() }
+    }
+
+    fun saveAll() { saveEngines(); stats.save() }
 
     /** Japanese conversion: the dictionaries, and what the user chose. */
     val ja by lazy { com.metrowin.keyboard.engine.JaEngine(this) }
 
-    fun clearLearned() {
+    @Synchronized fun clearLearned() {
         engines.snapshot().forEach { it.user.clear() }
         ja.clearHistory()
         File(filesDir, "user").listFiles()?.forEach { it.delete() }

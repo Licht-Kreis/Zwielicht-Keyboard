@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Panel reliability and privacy
+
+Adapted from [MetroWin 26.3.4S](https://github.com/developerkenshi-coder/MetroWin-Keyboard/commit/96906b79c0a3d78e91da5ee3b4f82884b4684c56).
+
+- Emoji, GIF, clipboard, translation, editing and help panels now follow the current keyboard size and reopen after Android rebuilds the input view. If a panel fails to open, the keys return.
+- GIF search uses a horizontal preview strip. Changing fields cancels pending searches. Ctrl and Alt reset when entering an editor.
+- Clipboard previews mask recognised codes, IBANs and long card-like numbers. Hold a card to reveal it. Opening the panel again hides the number.
+- Top-row previews and accents can use the space above the keys. Emoji categories scroll, the editing and tutorial panels indicate more content, and disabled translation actions stay readable.
+- Tool panels rise when key animations are enabled. The existing per-key and whole-keyboard transitions still handle page changes and the return to typing.
+- Clipboard image reads and dictionary saves run separately from typing predictions. Automatic checks from the keyboard wait an hour before retrying a failed request.
+
+### Other changes
+
 - **Slide animations** — Random slide gives each key its own direction and timing. Slide up moves the keyboard and suggestion bar together. Pick either under Appearance → Key animations. Both finish on first touch.
 - **Contact suggestions** — After an @, matching favourites appear first, followed by contacts in device sort order.
 - **Build** — Updated the Gradle wrapper to 9.9.4 and migrated to the Android Gradle plugin’s built-in Kotlin support and current variant API. Updated TalkBack bounds for keys and the pointing stick.
