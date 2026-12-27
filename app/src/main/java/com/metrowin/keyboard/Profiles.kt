@@ -43,7 +43,7 @@ class Profiles(private val prefs: Prefs, private val file: File) {
         val e = prefs.sp.edit()
         // A missing theme key in a snapshot means the default, including Fluent's own accent.
         // Never inherit a previous profile's custom colour or dark hours.
-        for (key in listOf(K.THEME_STYLE, K.THEME_MODE, K.DARK_FROM, K.DARK_TO, K.CUSTOM_ACCENT,
+        for (key in listOf(K.THEME_STYLE, K.THEME_MODE, K.KEYBOARD_BACKDROP, K.SETTINGS_BACKDROP, K.DARK_FROM, K.DARK_TO, K.CUSTOM_ACCENT,
             K.ACCENT_INDEX, K.DYNAMIC_COLOR, K.OLED_BLACK, K.HIGH_CONTRAST, K.USE_PICTURE_ACCENT)) {
             if (!snap.has(key)) e.remove(key)
         }

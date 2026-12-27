@@ -112,11 +112,34 @@ class HomeFragment : TurnstileFragment() {
 
     private fun startPage(c: Context): View = page(c).apply {
         list.addView(updateTile(c))
-        list.addView(MetroUi.button(c, getString(R.string.switch_fluent), filled = false) {
+        // Paired Start tiles keep both shortcuts within a single thumb reach.
+        val pair = LinearLayout(c)
+        fun tile(label: Int, icon: com.metrowin.keyboard.ui.Icon, action: () -> Unit) {
+            val ink = MetroUi.fg(c)
+            val pad = c.dp(12f).toInt()
+            pair.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad, pad, pad)
+                setBackgroundColor(MetroUi.tile(c))
+                addView(SurfaceUi.glyph(c, icon, ink), LinearLayout.LayoutParams(pad*2, pad*2))
+                addView(MetroUi.label(c, getString(label), 17f, ink, Fonts.regular(c)).apply {
+                    includeFontPadding = true
+                    setPadding(0, pad, 0, 0)
+                })
+                isFocusable = true
+                setOnClickListener { action() }
+                press()
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (pair.childCount != 0) marginStart = c.dp(6f).toInt()
+            })
+        }
+        tile(R.string.screen_appearance, com.metrowin.keyboard.ui.Icon.IMAGE) { open(AppearanceFragment::class.java.name) }
+        tile(R.string.switch_fluent, com.metrowin.keyboard.ui.Icon.GRID) {
             KeyboardApp.of(c).prefs.putString(com.metrowin.keyboard.K.THEME_STYLE, "fluent")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        }
+        list.addView(pair, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             val m = c.dp(24f).toInt()
-            setMargins(m, 0, m, c.dp(8f).toInt())
+            setMargins(m, 0, m, 0)
         })
         list.addView(calibrationTile(c))
         enable = row(c, R.string.setup_enable_title, R.string.setup_enable_summary) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }.also { addRow(it) }

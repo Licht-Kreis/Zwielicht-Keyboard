@@ -25,12 +25,19 @@ object MetroUi {
         return if (p.fluent) p.accentInk else p.accent
     }
 
+    internal fun applyBackdrop(root: View) {
+        val palette = SurfaceUi.palette(root.context)
+        val mode = KeyboardApp.of(root.context).prefs.settingsBackdrop.effective(palette)
+        if (mode != com.metrowin.keyboard.theme.BackdropMode.NONE) {
+            root.background = com.metrowin.keyboard.ui.ArchiveBackdrop(palette, mode, root.resources.displayMetrics.density)
+        } else if (palette.fluent || palette.highContrast || palette.background == Color.BLACK) {
+            root.setBackgroundColor(palette.background)
+        } else root.setBackgroundResource(R.color.metro_bg)
+    }
+
     /** Android 15 draws apps edge to edge: keep the content out from under the system bars and the keyboard. */
     fun applyInsets(root: View) {
-        val palette = SurfaceUi.palette(root.context)
-        if (palette.fluent && !palette.highContrast && palette.background != Color.BLACK) {
-            root.background = com.metrowin.keyboard.ui.FluentBackdrop(palette)
-        } else if (palette.fluent || palette.highContrast) root.setBackgroundColor(palette.background)
+        applyBackdrop(root)
         val l = root.paddingLeft; val t = root.paddingTop; val r = root.paddingRight; val b = root.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())

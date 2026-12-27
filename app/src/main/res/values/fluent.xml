@@ -24,4 +24,21 @@
     <string name="theme_intro">Theme</string>
     <string name="theme_metro_sub">Flat tiles</string>
     <string name="theme_fluent_sub">Layered keys</string>
+    <string name="keyboard_backdrop">Keyboard background</string>
+    <string name="settings_backdrop">Settings background</string>
+    <string name="background_note">Your picture covers the built-in keyboard background. Turn off Picture behind the keys to show it again.</string>
+    <string name="about_links">About and links</string>
+    <string name="background_off">Hidden by high contrast or pure black</string>
+    <string name="background_photo">%1$s · Your picture is in use</string>
+    <string-array name="backdrop_names">
+        <item>None</item>
+        <item>Static</item>
+        <item>Animated</item>
+    </string-array>
+    <string-array name="backdrop_values" translatable="false">
+        <item>none</item>
+        <item>static</item>
+        <item>animated</item>
+    </string-array>
+    <string name="theme_customize">Customise %1$s</string>
 </resources>

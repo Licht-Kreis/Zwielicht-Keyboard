@@ -30,6 +30,11 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
         isPersistent = false
     }
 
+    private var loader: com.metrowin.keyboard.ui.ImageLoader? = null
+    private var picture: android.graphics.Bitmap? = null
+    private var requested: Long? = null
+    private var loading = false
+
     private val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
 
     override fun onAttached() {
@@ -39,6 +44,11 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
 
     override fun onDetached() {
         KeyboardApp.of(context).prefs.sp.unregisterOnSharedPreferenceChangeListener(listener)
+        loader?.shutdown()
+        loader = null
+        requested = null
+        loading = false
+        picture = null
         keyboard = null
         bar = null
         super.onDetached()
@@ -72,6 +82,27 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
         val layout = app.layouts.get(p.currentLanguage ?: p.languages.first()) ?: app.layouts.forLanguage(java.util.Locale.getDefault().language)
         val colors = KeyboardTheme.resolve(context, p, KeyboardTheme.isSystemDark(context), null, if (p.usePictureAccent && p.imageBackground) p.pictureAccent else 0)
         kb.setColors(colors)
+        val file = BackgroundImage.file(context)
+        val stamp = if (p.imageBackground && !p.highContrast) file.lastModified().takeIf { it > 0L } else null
+        if (requested != stamp) {
+            requested = stamp
+            loading = stamp != null
+            loader?.shutdown()
+            loader = null
+            picture = null
+            if (stamp != null) {
+                val images = com.metrowin.keyboard.ui.ImageLoader(context.applicationContext)
+                loader = images
+                images.load(android.net.Uri.fromFile(file).toString(), 720) { loaded ->
+                    if (loader === images) {
+                        loading = false
+                        picture = loaded
+                        refresh()
+                    }
+                }
+            }
+        }
+        kb.setBackgroundImage(picture, p.imageDim, if (loading) com.metrowin.keyboard.theme.BackdropMode.NONE else p.keyboardBackdrop)
         val land = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val separate = land && p.separateLand
         val width = if (separate) p.keyboardWidthLand else p.keyboardWidth

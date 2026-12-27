@@ -95,10 +95,14 @@ android {
         }
     }
 
-    // Opt in to testing a second keyboard alongside an installed stable release.
-    if (providers.gradleProperty("previewInstall").orNull == "true") {
-        buildTypes.getByName("debug").applicationIdSuffix = ".preview"
-        sourceSets.getByName("debug").res.directories.add("src/preview/res")
+    // The Archive build can coexist with an older preview signed by a different debug key.
+    val previewInstall = providers.gradleProperty("previewInstall").orNull
+    if (previewInstall == "true" || previewInstall == "archive") {
+        val archivePreview = previewInstall == "archive"
+        buildTypes.getByName("debug").applicationIdSuffix = if (archivePreview) ".preview.archive" else ".preview"
+        sourceSets.getByName("debug").res.directories.add(
+            if (archivePreview) "src/archivePreview/res" else "src/preview/res"
+        )
     }
 
     buildTypes {

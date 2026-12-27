@@ -29,7 +29,18 @@ class SettingsActivity : SurfaceActivity(), PreferenceFragmentCompat.OnPreferenc
     private val refresh = Runnable {
         if (!isFinishing && !isDestroyed && appearance != appearanceKey()) recreate()
     }
-    private val changes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+    private var backdropMode: com.metrowin.keyboard.theme.BackdropMode? = null
+
+    private fun updateBackdrop() {
+        val current = KeyboardApp.of(this).prefs.settingsBackdrop
+        if (current != backdropMode) {
+            backdropMode = current
+            MetroUi.applyBackdrop(findViewById(R.id.settings_root))
+        }
+    }
+
+    private val changes = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == com.metrowin.keyboard.K.SETTINGS_BACKDROP || key == null) updateBackdrop()
         if (appearance != appearanceKey()) {
             window.decorView.removeCallbacks(refresh)
             window.decorView.postDelayed(refresh, 90)
@@ -39,6 +50,7 @@ class SettingsActivity : SurfaceActivity(), PreferenceFragmentCompat.OnPreferenc
     override fun onStart() {
         super.onStart()
         KeyboardApp.of(this).prefs.sp.registerOnSharedPreferenceChangeListener(changes)
+        updateBackdrop()
         if (appearance != appearanceKey()) window.decorView.post(refresh)
     }
 
@@ -54,6 +66,7 @@ class SettingsActivity : SurfaceActivity(), PreferenceFragmentCompat.OnPreferenc
         setContentView(R.layout.activity_settings)
         val root = findViewById<LinearLayout>(R.id.settings_root)
         MetroUi.applyInsets(root)
+        backdropMode = KeyboardApp.of(this).prefs.settingsBackdrop
         val header = MetroUi.header(this, getString(R.string.app_name))
         bar = header
         titleView = header.findViewById(R.id.header_title)

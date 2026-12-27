@@ -5,7 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 
-enum class Icon { SHIFT, SHIFT_LOCK, BACKSPACE, ENTER, SEARCH, SEND, ARROW_RIGHT, CHECK, EMOJI, GLOBE, MIC, CLIPBOARD, GIF, SETTINGS, GRID, CLOSE, PIN, PLUS, TRASH, IMAGE, ELLIPSIS, SWAP, HELP, TRANSLATE, COPY, CHEVRON_LEFT, CHEVRON_RIGHT, EDIT, STAR, HISTORY, FILTER }
+enum class Icon { SHIFT, SHIFT_LOCK, BACKSPACE, ENTER, SEARCH, SEND, ARROW_RIGHT, CHECK, EMOJI, GLOBE, MIC, CLIPBOARD, GIF, SETTINGS, GRID, CLOSE, PIN, PLUS, TRASH, IMAGE, ELLIPSIS, SWAP, HELP, TRANSLATE, COPY, CHEVRON_LEFT, CHEVRON_RIGHT, EDIT, STAR, HISTORY, FILTER, SHIELD, CODE, DOWNLOAD, PERSON, CHART, BACKUP }
 
 /** The icons of the keyboard, drawn with paths in a -1..1 square so they are crisp at any size and take the colour of the theme. */
 object Icons {
@@ -26,6 +26,45 @@ object Icons {
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
         when (icon) {
+            Icon.CHART -> {
+                paint.style = Paint.Style.STROKE
+                c.drawLine(-.65f, .72f, -.65f, .18f, paint)
+                c.drawLine(0f, .72f, 0f, -.75f, paint)
+                c.drawLine(.65f, .72f, .65f, -.22f, paint)
+            }
+            Icon.CODE -> {
+                paint.style = Paint.Style.STROKE
+                path.reset()
+                path.moveTo(-.55f, -.42f); path.lineTo(-.95f, 0f); path.lineTo(-.55f, .42f)
+                path.moveTo(.55f, -.42f); path.lineTo(.95f, 0f); path.lineTo(.55f, .42f)
+                path.moveTo(.20f, -.72f); path.lineTo(-.20f, .72f)
+                c.drawPath(path, paint)
+            }
+            Icon.DOWNLOAD, Icon.BACKUP -> {
+                paint.style = Paint.Style.STROKE
+                val up = icon == Icon.BACKUP
+                val y = if (up) -.8f else .38f
+                val head = if (up) y+.4f else y-.4f
+                c.drawLine(0f, if (up) .38f else -.8f, 0f, y, paint)
+                c.drawLine(-.42f, head, 0f, y, paint); c.drawLine(.42f, head, 0f, y, paint)
+                path.reset(); path.moveTo(-.76f,.4f); path.lineTo(-.76f,.8f)
+                path.lineTo(.76f,.8f); path.lineTo(.76f,.4f)
+                c.drawPath(path, paint)
+            }
+            Icon.PERSON -> {
+                paint.style = Paint.Style.STROKE
+                c.drawCircle(0f, -.46f, .38f, paint)
+                rect.set(-.74f, .18f, .74f, 1.43f)
+                c.drawArc(rect, 180f, 180f, false, paint)
+            }
+            Icon.SHIELD -> {
+                paint.style = Paint.Style.STROKE
+                path.reset(); path.moveTo(0f,-.9f); path.lineTo(.76f,-.6f)
+                path.cubicTo(.76f,.13f,.65f,.57f,0f,.94f)
+                path.cubicTo(-.65f,.57f,-.76f,.13f,-.76f,-.6f)
+                path.close()
+                c.drawPath(path, paint)
+            }
             Icon.SHIFT, Icon.SHIFT_LOCK -> {
                 path.reset()
                 path.moveTo(0f, -0.9f); path.lineTo(0.9f, 0.05f); path.lineTo(0.45f, 0.05f); path.lineTo(0.45f, 0.75f)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
 import com.metrowin.keyboard.calibration.Bias
+import com.metrowin.keyboard.theme.BackdropMode
 import com.metrowin.keyboard.theme.Accents
 import java.util.Locale
 
@@ -12,6 +13,8 @@ object K {
     const val LANGUAGES = "languages"
     const val CURRENT_LANGUAGE = "current_language"
 
+    const val KEYBOARD_BACKDROP = "keyboard_backdrop"
+    const val SETTINGS_BACKDROP = "settings_backdrop"
     const val THEME_STYLE = "theme_style"
     const val THEME_MODE = "theme_mode"
     const val ACCENT_INDEX = "accent_index"
@@ -201,6 +204,8 @@ class Prefs(context: Context) {
         get() = sp.getString(K.CURRENT_LANGUAGE, null)
         set(v) { sp.edit().putString(K.CURRENT_LANGUAGE, v).apply() }
 
+    val keyboardBackdrop get() = BackdropMode.from(s(K.KEYBOARD_BACKDROP, "none"))
+    val settingsBackdrop get() = BackdropMode.from(s(K.SETTINGS_BACKDROP, "animated"))
     val themeStyle get() = com.metrowin.keyboard.theme.ThemeStyle.from(sp.getString(K.THEME_STYLE, null)).code
 
     // Also run after restoring older backups and profiles, before a ListPreference reads the raw value.

@@ -50,10 +50,12 @@ internal object SurfaceUi {
 
     fun palette(c: Context) = (c as? SurfaceActivity)?.palette ?: resolve(c)
 
-    fun card(c: Context, p: KeyboardColors, color: Int = p.key, radius: Float = 10f, active: Boolean = false): Drawable {
+    fun card(c: Context, p: KeyboardColors, color: Int = p.key, radius: Float = 10f, active: Boolean = false, top: Boolean = true, bottom: Boolean = true): Drawable {
         val shape = GradientDrawable().apply {
             setColor(color)
-            cornerRadius = c.dp(radius)
+            val upper = c.dp(if (top) radius else 2f)
+            val lower = c.dp(if (bottom) radius else 2f)
+            cornerRadii = floatArrayOf(upper, upper, upper, upper, lower, lower, lower, lower)
             setStroke(if (active || p.highContrast) c.dp(1.5f).toInt() else c.dp(0.75f).toInt().coerceAtLeast(1),
                 if (active) p.accentInk else p.stroke)
         }

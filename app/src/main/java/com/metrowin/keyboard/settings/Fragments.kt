@@ -286,6 +286,18 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
                 true
             }
         }
+        for (key in listOf(K.KEYBOARD_BACKDROP, K.SETTINGS_BACKDROP)) {
+            val choice = findPreference<androidx.preference.ListPreference>(key) ?: continue
+            val palette = SurfaceUi.palette(requireContext())
+            val photo = key == K.KEYBOARD_BACKDROP && app.prefs.imageBackground && BackgroundImage.file(requireContext()).exists()
+            choice.summaryProvider = Preference.SummaryProvider<androidx.preference.ListPreference> { option ->
+                when {
+                    palette.highContrast || palette.background == Color.BLACK -> getString(R.string.background_off)
+                    photo -> getString(R.string.background_photo, option.entry)
+                    else -> option.entry
+                }
+            }
+        }
         fun showSchedule(enabled: Boolean) {
             findPreference<Preference>(K.DARK_FROM)?.isVisible = enabled
             findPreference<Preference>(K.DARK_TO)?.isVisible = enabled

@@ -79,6 +79,7 @@ For longer sentences, open **文節**. Move a phrase boundary by one syllable, c
 **Metro** is the default. Tap **Try Fluent** on the start page to change the keyboard and settings together. To switch back, tap **Metro** at the top of Fluent settings. Both options are also under **Appearance → Theme**.
 
 <p align="center">
+  <img src="docs/screenshots/metro-settings.png" width="32%" alt="Metro Start tiles over the blue panorama">
   <img src="docs/screenshots/settings-dark.png" width="32%" alt="Fluent home with search and theme controls">
   <img src="docs/screenshots/appearance-light.png" width="32%" alt="Light Appearance page with live keyboard preview">
   <img src="docs/screenshots/settings-dark-wide.png" width="67%" alt="Two columns of settings on a wide screen">
@@ -87,6 +88,18 @@ For longer sentences, open **文節**. Move a phrase boundary by one syllable, c
 **Appearance** shows a live preview. Choose one of 20 accents, enter a custom colour or sample a background picture. Fluent also supports Android wallpaper colours on Android 12 and later. Follow the system, schedule dark hours or choose light or dark manually. Pure black and high contrast are available in both themes.
 
 The keyboard keeps the same touch targets when you change themes. On a wide display, Fluent puts setup and personalisation beside typing tools and management. The split keyboard has its own independent setting.
+
+### Built-in backgrounds
+
+Open **Appearance** and set **Keyboard background** and **Settings background** independently. Both offer **None**, **Static** and **Animated**. The keyboard starts plain. The settings app starts animated.
+
+| Metro · Panorama | Fluent · Waves |
+| :---: | :---: |
+| ![Static blue planes behind Metro keys](docs/screenshots/metro-static.png) | ![Fine strands behind Fluent keys](docs/screenshots/fluent-static.png) |
+
+The scenes use the geometry and timing of the [Licht Kreis archive](https://licht-kreis.github.io/archive/). Metro moves three intersecting planes. Fluent layers fine silver and gold curves over a soft glow. Both run offline. Light mode uses a brighter palette. If Android disables animations, the scene holds still. High contrast and pure black in dark mode hide built-in scenes.
+
+**Your picture** is a separate keyboard option. It takes priority while enabled. Switch off **Picture behind the keys** to see the previous built-in choice again. In Fluent, **About and links** contains **Privacy and about** and **On GitHub** on both phones and wide displays.
 
 <details>
 <summary><strong>Upgrading from an earlier version</strong></summary>
@@ -157,7 +170,7 @@ cd Zwielicht-Keyboard
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-To compare a debug build with an installed release, run `./gradlew -PpreviewInstall=true assembleDebug`. Android lists the second keyboard as **Zwielicht Preview** (`com.zwielicht.keyboard.preview`). It has separate settings and learned words. To regenerate the theme screenshots, run `./gradlew testDebugUnitTest --tests '*SurfaceTest'` and look in `app/build/showcase/`.
+To compare a debug build with an installed release, run `./gradlew -PpreviewInstall=true assembleDebug`. Android lists the second keyboard as **Zwielicht Preview** (`com.zwielicht.keyboard.preview`). It has separate settings and learned words. If an earlier preview is already installed, use `./gradlew -PpreviewInstall=archive assembleDebug` to install **Zwielicht Archive** (`com.zwielicht.keyboard.preview.archive`) alongside it. Both preview options affect debug builds only. To regenerate the theme screenshots, run `./gradlew testDebugUnitTest --tests '*SurfaceTest'` and look in `app/build/showcase/`.
 
 Find the debug APK under `app/build/outputs/apk/debug/`. For the full Japanese dictionary, run the following from the repository root in Bash or WSL with Python 3, curl and bzip2 installed.
 

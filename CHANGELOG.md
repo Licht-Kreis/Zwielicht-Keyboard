@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+### Archive backgrounds and settings
+
+- Choose None, Static or Animated separately for the keyboard and the settings app. Keys start plain. Settings open with the theme’s animated background. Profiles and backups retain both choices.
+- Metro uses the archive’s blue panorama and adds Start tiles for Appearance and Try Fluent. Fluent replaces the old bands with fine waves, a glow and points of light. Both scenes are drawn locally.
+- Preview built-in backgrounds and custom photos in Appearance. A photo takes priority without erasing your built-in selection. Android’s animation setting, high contrast and pure black are respected.
+- Fluent groups related rows into cards with more distinct icons. The selected theme opens Appearance. **Privacy and about** and **On GitHub** now have a dedicated **About and links** section in both layouts.
+
 ### Metro and Fluent
 
-- Choose a theme for both the keyboard and settings. Metro keeps the flat tiles and swipeable pages. Fluent adds rounded keys, a highlighted suggestion, a subtle ribbon background and grouped settings with two columns on wide screens.
+- Choose a theme for both the keyboard and settings. Metro keeps the flat tiles and swipeable pages. Fluent adds rounded keys, a highlighted suggestion and grouped settings with two columns on wide screens.
 - Classic settings migrate to Metro. Glass and Droid migrate to Fluent, including in older profiles and backups. A saved profile can restore its default accent even after using a custom colour in another profile.
 - Preview the keyboard in Appearance and Size. The preview follows one-handed alignment, landscape dimensions, key text size, suggestion strip height and pointing stick position.
 - Improve contrast on pressed keys and panel controls. High contrast hides the decorative background. Long symbol menus fit narrow screens and panel buttons support accessibility clicks.

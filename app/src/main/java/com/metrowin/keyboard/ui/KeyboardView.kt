@@ -24,6 +24,7 @@ import com.metrowin.keyboard.layout.KeyType
 import com.metrowin.keyboard.layout.KeyboardPage
 import com.metrowin.keyboard.layout.SPACE_RIGHT_HALF
 import com.metrowin.keyboard.theme.ColorMath
+import com.metrowin.keyboard.theme.BackdropMode
 import com.metrowin.keyboard.theme.KeyboardColors
 import com.metrowin.keyboard.theme.ThemeStyle
 import kotlin.math.abs
@@ -308,11 +309,10 @@ class KeyboardView(context: Context) : View(context) {
     // --- configuration ----------------------------------------------------------------------------------------------
 
     fun setPage(p: KeyboardPage) { if (page !== p) clearEffects(); page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
-    private var backdrop: FluentBackdrop? = null
+    private var backdrop: ArchiveBackdrop? = null
     fun setColors(c: KeyboardColors) {
         if (colors == c) return
         colors = c
-        backdrop = if (c.fluent && !c.highContrast && c.background != android.graphics.Color.BLACK) FluentBackdrop(c) else null
         invalidate()
     }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
@@ -338,7 +338,22 @@ class KeyboardView(context: Context) : View(context) {
     internal fun spaceLanguagesForTest() = listOf(languageName) + languageOthers.map { it.name }
 
     fun setEnterAction(icon: Icon, label: String?) { enterIcon = icon; enterLabel = label; invalidate() }
-    fun setBackgroundImage(b: Bitmap?, dim: Int) { backgroundBitmap = b; bgDim = dim; invalidate() }
+    /** Put moving scenery on the IME frame. The key display list can then be reused between frames. */
+    fun setBackgroundImage(b: Bitmap?, dim: Int, mode: BackdropMode = BackdropMode.NONE, host: View = this) {
+        backgroundBitmap = b
+        bgDim = dim
+        val c = colors ?: return
+        val effective = mode.effective(c, b != null)
+        val current = backdrop
+        if (effective == BackdropMode.NONE) {
+            if (current != null && host.background === current) host.background = null
+            backdrop = null
+        } else if (current == null || current.mode != effective || current.palette != c || host.background !== current) {
+            backdrop = ArchiveBackdrop(c, effective, resources.displayMetrics.density, this)
+            host.background = backdrop
+        }
+        invalidate()
+    }
     fun setBehavior(longPress: Boolean, longPressMs: Int, swipe: Boolean, spaceCursor: Boolean, hints: Boolean, preview: Boolean = true) {
         this.preview = preview
         this.longPressEnabled = longPress; this.longPressMs = longPressMs.toLong(); this.swipeEnabled = swipe
@@ -739,9 +754,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawBackground(canvas: Canvas, c: KeyboardColors) {
         val bmp = backgroundBitmap
         if (bmp == null || c.highContrast) {
-            val layer = backdrop
-            if (layer == null) canvas.drawColor(c.background)
-            else { layer.setBounds(0, 0, width, height); layer.draw(canvas) }
+            if (backdrop == null || c.highContrast) canvas.drawColor(c.background)
             return
         }
         canvas.drawColor(c.background)
@@ -762,7 +775,8 @@ class KeyboardView(context: Context) : View(context) {
         val fill = when {
             pressed -> c.keyPressed
             isEnter || shiftOn -> c.accent
-            k.special -> c.special
+            k.special -> if (backdrop != null && !c.fluent) ColorMath.withAlpha(c.special, 186) else c.special
+            backdrop != null && !c.fluent -> ColorMath.withAlpha(c.key, 214)
             else -> c.key
         }
         if (pressed) { val inset = minOf(k.width, k.height) * 0.05f; rect.set(k.left + inset, k.top + inset, k.right - inset, k.bottom - inset) }
@@ -775,6 +789,11 @@ class KeyboardView(context: Context) : View(context) {
         }
         keyPaint.color = fill
         canvas.drawRoundRect(rect, corner, corner, keyPaint)
+        if (c.fluent && !contrast && !pressed && rect.width() > 2f * corner) {
+            // Fine top edge picks up light while leaving the centre of each key quiet.
+            keyPaint.color = if (c.dark) 0x22ffffff else 0xaaffffff.toInt()
+            canvas.drawRect(rect.left + corner, rect.top, rect.right - corner, rect.top + dp(.8f), keyPaint)
+        }
         if (lighting && !contrast) keyEffects.face(canvas, k, rect, corner, c, pressed)
         if ((c.strokeDp > 0f || contrast) && !pressed) {
             strokePaint.color = if (contrast) c.text else c.stroke; strokePaint.strokeWidth = dp(if (contrast) 1.6f else c.strokeDp)
@@ -1233,6 +1252,13 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         invalidate()
+    }
+
+    // The IME container stays attached when a tool panel replaces the keys. Stop its
+    // backdrop while covered and explicitly invalidate it when the keys come back.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        backdrop?.setVisible(isVisible, false)
     }
 
     override fun onDetachedFromWindow() {

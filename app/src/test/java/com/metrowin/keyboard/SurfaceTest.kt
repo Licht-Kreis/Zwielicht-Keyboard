@@ -12,6 +12,10 @@ import com.metrowin.keyboard.layout.KeyType
 import com.metrowin.keyboard.settings.*
 import com.metrowin.keyboard.theme.KeyboardTheme
 import com.metrowin.keyboard.theme.ThemeStyle
+import com.metrowin.keyboard.theme.BackdropMode
+import com.metrowin.keyboard.ui.ArchiveBackdrop
+import com.metrowin.keyboard.ui.KeyboardView
+import android.view.ViewGroup
 import com.metrowin.keyboard.ui.Tool
 import org.junit.Assert.*
 import org.junit.Test
@@ -103,6 +107,109 @@ class SurfaceTest {
         }
     }
 
+    @Test fun builtInDefaultsAndPhotoPriority() {
+        setup("fluent", "dark")
+        val p = app.prefs
+        assertEquals(BackdropMode.NONE, p.keyboardBackdrop)
+        assertEquals(BackdropMode.ANIMATED, p.settingsBackdrop)
+        assertEquals(BackdropMode.NONE, BackdropMode.from("unsupported"))
+        val kb = KeyboardView(app)
+        val colors = KeyboardTheme.resolve(app, p, true, null)
+        kb.setColors(colors)
+        kb.setBackgroundImage(null, 50, p.keyboardBackdrop)
+        assertNull(kb.background)
+        val photo = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        try {
+            kb.setBackgroundImage(photo, 50, BackdropMode.ANIMATED)
+            assertNull(kb.background)
+            kb.setBackgroundImage(null, 50, BackdropMode.ANIMATED)
+            assertEquals(BackdropMode.ANIMATED, (kb.background as ArchiveBackdrop).mode)
+            for (option in listOf(K.HIGH_CONTRAST, K.OLED_BLACK)) {
+                p.putBoolean(option, true)
+                kb.setColors(KeyboardTheme.resolve(app, p, true, null))
+                kb.setBackgroundImage(null, 50, BackdropMode.ANIMATED)
+                assertNull(kb.background)
+                p.putBoolean(option, false)
+            }
+        } finally { photo.recycle() }
+    }
+
+    @Test fun scenesMoveAndStaticFramesStayFixed() {
+        for (style in ThemeStyle.entries) {
+            setup(style.code, "dark")
+            val colors = KeyboardTheme.resolve(app, app.prefs, true, null)
+            val still = ArchiveBackdrop(colors, BackdropMode.STATIC, 1f)
+            val moving = ArchiveBackdrop(colors, BackdropMode.ANIMATED, 1f)
+            still.setBounds(0, 0, 420, 880)
+            moving.bounds = still.bounds
+            val a = Bitmap.createBitmap(420, 880, Bitmap.Config.ARGB_8888)
+            val b = Bitmap.createBitmap(420, 880, Bitmap.Config.ARGB_8888)
+            try {
+                still.draw(Canvas(a))
+                idle()
+                still.draw(Canvas(b))
+                assertTrue(a.sameAs(b))
+                moving.drawAt(Canvas(a), 0L)
+                moving.drawAt(Canvas(b), 12000L)
+                assertFalse(a.sameAs(b))
+                moving.setBounds(0, 0, 420, 300)
+                b.eraseColor(0)
+                moving.drawAt(Canvas(b), 4000L)
+                assertEquals(0, b.getPixel(100, 301))
+                assertTrue(b.getPixel(100, 280) != 0)
+            } finally { a.recycle(); b.recycle() }
+        }
+    }
+
+    @Test fun profileSeparatesSettingsAndKeys() {
+        setup("metro", "dark")
+        val profiles = Profiles(app.prefs, File(app.cacheDir, "backdrops.json"))
+        profiles.save("default")
+        app.prefs.putString(K.KEYBOARD_BACKDROP, "static")
+        app.prefs.putString(K.SETTINGS_BACKDROP, "none")
+        profiles.save("quiet")
+        assertTrue(profiles.apply("default"))
+        assertEquals(BackdropMode.NONE, app.prefs.keyboardBackdrop)
+        assertEquals(BackdropMode.ANIMATED, app.prefs.settingsBackdrop)
+        assertTrue(profiles.apply("quiet"))
+        assertEquals(BackdropMode.STATIC, app.prefs.keyboardBackdrop)
+        assertEquals(BackdropMode.NONE, app.prefs.settingsBackdrop)
+    }
+
+    private fun hasText(view: View, string: Int): Boolean {
+        if (view is android.widget.TextView && view.text.toString() == app.getString(string)) return true
+        return view is ViewGroup && (0 until view.childCount).any { hasText(view.getChildAt(it), string) }
+    }
+
+    @Test fun settingsBackgroundCanChangeInPlaceWithoutChangingTheKeyboard() {
+        setup("fluent", "dark")
+        val ctl = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        try {
+            val a = ctl.get()
+            val root = a.findViewById<View>(R.id.settings_root)
+            for (value in listOf("none", "static", "animated")) {
+                app.prefs.putString(K.SETTINGS_BACKDROP, value)
+                idle()
+                val installed = (root.background as? ArchiveBackdrop)?.mode ?: BackdropMode.NONE
+                assertEquals(value, installed.code)
+                assertSame(a, ctl.get())
+                assertEquals(BackdropMode.NONE, app.prefs.keyboardBackdrop)
+            }
+        } finally { ctl.pause().stop().destroy() }
+    }
+
+    @Test fun metroHomeHasAppearanceShortcutAndPanorama() {
+        setup("metro", "dark")
+        val ctl = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        try {
+            idle()
+            val root = ctl.get().findViewById<View>(R.id.settings_root)
+            assertTrue(root.background is ArchiveBackdrop)
+            assertTrue(hasText(root, R.string.switch_fluent))
+            capture(root, "metro-settings", true)
+        } finally { ctl.pause().stop().destroy() }
+    }
+
     private fun capture(root: View, name: String, full: Boolean = false) {
         val d = root.resources.displayMetrics
         root.measure(View.MeasureSpec.makeMeasureSpec(d.widthPixels, View.MeasureSpec.EXACTLY),
@@ -141,6 +248,14 @@ class SurfaceTest {
                 capture(root, "$style-$mode")
                 if (height == 0) height = root.height
                 assertEquals(height, root.height)
+                if (mode == "dark") {
+                    for (value in listOf("static", "animated", "none")) {
+                        app.prefs.putString(K.KEYBOARD_BACKDROP, value)
+                        idle()
+                        capture(root, "$style-$value")
+                        assertEquals(height, root.height)
+                    }
+                }
                 ime.onTool(Tool.EDIT)
                 idle()
                 capture(root, "$style-$mode-edit")
@@ -160,6 +275,20 @@ class SurfaceTest {
             assertTrue(home is FluentHome)
             val suffix = if (wide) "-wide" else ""
             capture(root, "settings-$mode$suffix", true)
+            val about = home.findViewWithTag<ViewGroup>(R.string.about_links)
+            val setup = home.findViewWithTag<ViewGroup>(R.string.keyboard_setup)
+            val manage = home.findViewWithTag<ViewGroup>(R.string.manage_keyboard)
+            assertEquals(4, setup.childCount)
+            assertEquals(2, about.childCount)
+            for (link in listOf(R.string.screen_about, R.string.screen_projects)) {
+                assertTrue(hasText(about, link))
+                assertFalse(hasText(setup, link))
+                assertFalse(hasText(manage, link))
+            }
+            home.scrollTo(0, 100000)
+            idle()
+            capture(root, "links-$mode$suffix", true)
+            home.scrollTo(0, 0)
             assertTrue(Navigation.open(fm, AppearanceFragment::class.java.name, a))
             idle()
             assertTrue(fm.findFragmentById(R.id.settings_container) is AppearanceFragment)

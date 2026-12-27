@@ -671,7 +671,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         phraseButton?.setTextColor(c.text)
         kb.setColors(c); bar?.setColors(c); emoji?.setColors(c); emojiResults?.setColors(c); clipResults?.setColors(c); miniField?.setColors(c); clipboardPanel?.setColors(c); gifPanel?.setColors(c); translatePanel?.setColors(c); tutorialPanel?.setColors(c)
         root?.setBackgroundColor(c.background)
-        kb.setBackgroundImage(backgroundBitmap(), prefs.imageDim)
+        kb.setBackgroundImage(if (c.highContrast) null else backgroundBitmap(), prefs.imageDim, prefs.keyboardBackdrop, frame ?: kb)
         val land = isLandscape()
         val sep = prefs.separateLand && land
         // One hand: the keys shrink to one side of the screen. A height set for this app wins over the general one.

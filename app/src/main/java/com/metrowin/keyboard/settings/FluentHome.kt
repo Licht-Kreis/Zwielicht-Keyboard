@@ -34,20 +34,32 @@ internal class FluentHome(private val c: Context, private val open: (String) -> 
     private val select: TextView
     private val tutorial: TextView
     private val updates = column()
-    private fun section(group: LinearLayout, title: Int) {
+    /** A heading owns a single group of rows in either layout. Only the containing column changes. */
+    private fun section(group: LinearLayout, title: Int): LinearLayout {
         group.addView(MetroUi.label(c, c.getString(title), 15f, colors.text, Fonts.semibold(c)).apply {
             setPadding(px(2), px(18), 0, px(8))
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
         })
+        return column().also {
+            it.id = View.generateViewId()
+            it.tag = title
+            group.addView(it)
+        }
     }
 
     private fun row(group: LinearLayout, icon: Icon, title: Int, detail: Int, action: () -> Unit): TextView {
         val hint = MetroUi.label(c, c.getString(detail), 13f, colors.subtle, Fonts.regular(c))
+        val grouped = group.tag != null
+        val index = group.childCount
+        if (grouped && index > 0) {
+            group.getChildAt(index - 1).background = SurfaceUi.card(c, colors, top = index == 1, bottom = false)
+        }
         val line = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = px(52)
             setPadding(px(10), px(11), px(10), px(11))
-            background = SurfaceUi.card(c, colors)
+            background = SurfaceUi.card(c, colors, top = !grouped || index == 0)
+            if (title == R.string.search_hint) background = SurfaceUi.card(c, colors, colors.popup, 9f)
             isFocusable = true
             addView(SurfaceUi.glyph(c, icon, colors.accentInk), LineParams(px(34), px(32)))
             addView(column().apply {
@@ -58,7 +70,7 @@ internal class FluentHome(private val c: Context, private val open: (String) -> 
             addView(SurfaceUi.glyph(c, Icon.CHEVRON_RIGHT, colors.subtle), LineParams(px(20), px(24)))
             setOnClickListener { action() }
         }
-        group.addView(line, LineParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(4) })
+        group.addView(line, LineParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = if (grouped) px(2) else px(4) })
         return hint
     }
 
@@ -75,8 +87,13 @@ internal class FluentHome(private val c: Context, private val open: (String) -> 
                 R.string.screen_gif -> Icon.GIF
                 R.string.screen_voice -> Icon.MIC
                 R.string.screen_suggestions -> Icon.ELLIPSIS
-                R.string.screen_stats, R.string.screen_backup -> Icon.HISTORY
-                R.string.screen_about, R.string.screen_projects -> Icon.HELP
+                R.string.screen_stats -> Icon.CHART
+                R.string.screen_backup -> Icon.BACKUP
+                R.string.screen_update -> Icon.DOWNLOAD
+                R.string.screen_profiles -> Icon.PERSON
+                R.string.screen_apps -> Icon.GRID
+                R.string.screen_about -> Icon.SHIELD
+                R.string.screen_projects -> Icon.CODE
                 else -> Icon.SETTINGS
             }
             row(group, icon, screen.title, screen.summary) { open(screen.fragment) }
@@ -99,7 +116,7 @@ internal class FluentHome(private val c: Context, private val open: (String) -> 
         if (wide) second.setPadding(px(16), 0, 0, 0)
         first.addView(updates)
         row(first, Icon.SEARCH, R.string.search_hint, R.string.search_hint) { open(SearchFragment::class.java.name) }
-        section(first, R.string.theme_intro)
+        val themes = section(first, R.string.theme_intro)
         val options = LinearLayout(c)
         for (modern in listOf(false, true)) {
             val text = c.getString(if (modern) R.string.theme_fluent else R.string.theme_metro)
@@ -113,31 +130,31 @@ internal class FluentHome(private val c: Context, private val open: (String) -> 
                 addView(MetroUi.label(c, c.getString(if (modern) R.string.theme_fluent_sub else R.string.theme_metro_sub), 12f, colors.subtle, Fonts.regular(c)))
                 isSelected = modern
                 isFocusable = true
-                contentDescription = if (modern) text else c.getString(R.string.theme_change, text)
-                if (!modern) setOnClickListener { prefs.putString(K.THEME_STYLE, "metro") }
+                contentDescription = if (modern) c.getString(R.string.theme_customize, text) else c.getString(R.string.theme_change, text)
+                setOnClickListener {
+                    if (modern) open(AppearanceFragment::class.java.name)
+                    else prefs.putString(K.THEME_STYLE, "metro")
+                }
             }
             options.addView(choice, LineParams(0, MATCH_PARENT, 1f).apply { if (modern) marginStart = px(10) })
         }
-        first.addView(options)
-        section(first, R.string.personalise)
+        themes.addView(options)
+        val personalise = section(first, R.string.personalise)
         val personal = setOf(R.string.screen_appearance, R.string.screen_size, R.string.screen_feedback, R.string.screen_profiles)
         val manage = setOf(R.string.screen_apps, R.string.screen_backup, R.string.screen_stats, R.string.screen_update)
-        screens(first, Home.settings.filter { it.title in personal })
-        row(first, Icon.CHECK, R.string.tile_calibrate_title, R.string.tile_calibrate_body) { c.startActivity(Intent(c, CalibrationActivity::class.java)) }
-        row(first, Icon.EDIT, R.string.setup_try_title, R.string.setup_try_summary) { c.startActivity(Intent(c, TestActivity::class.java)) }
-        section(second, R.string.input_tools)
-        screens(second, Home.settings.filter { it.title !in personal && it.title !in manage })
-        section(second, R.string.manage_keyboard)
-        screens(second, Home.settings.filter { it.title in manage })
-        section(if (wide) first else second, R.string.keyboard_setup)
-        val setup = if (wide) first else second
+        screens(personalise, Home.settings.filter { it.title in personal })
+        row(personalise, Icon.CHECK, R.string.tile_calibrate_title, R.string.tile_calibrate_body) { c.startActivity(Intent(c, CalibrationActivity::class.java)) }
+        row(personalise, Icon.EDIT, R.string.setup_try_title, R.string.setup_try_summary) { c.startActivity(Intent(c, TestActivity::class.java)) }
+        screens(section(second, R.string.input_tools), Home.settings.filter { it.title !in personal && it.title !in manage })
+        screens(section(second, R.string.manage_keyboard), Home.settings.filter { it.title in manage })
+        val setup = section(if (wide) first else second, R.string.keyboard_setup)
         enable = row(setup, Icon.SETTINGS, R.string.setup_enable_title, R.string.setup_enable_summary) {
             c.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
         select = row(setup, Icon.CHECK, R.string.setup_select_title, R.string.setup_select_summary) { input.showInputMethodPicker() }
         tutorial = row(setup, Icon.HELP, R.string.setup_tutorial_title, R.string.setup_tutorial_summary) { c.startActivity(Intent(c, TutorialActivity::class.java)) }
         row(setup, Icon.GRID, R.string.setup_guide_title, R.string.setup_guide_summary) { c.startActivity(Intent(c, OnboardingActivity::class.java)) }
-        screens(second, Home.about)
+        screens(section(second, R.string.about_links), Home.about)
     }
 
     fun refresh() {

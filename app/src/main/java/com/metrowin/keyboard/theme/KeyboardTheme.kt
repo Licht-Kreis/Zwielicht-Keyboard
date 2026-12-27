@@ -69,7 +69,7 @@ object KeyboardTheme {
         }
         val base = when {
             dark && p.oledBlack -> 0xff000000.toInt()
-            fluent -> if (dark) 0xff101420.toInt() else 0xffe6eaf5.toInt()
+            fluent -> if (dark) 0xff151822.toInt() else 0xffe8ebf2.toInt()
             dark -> 0xff1b1b1b.toInt()
             else -> 0xffd6d6d6.toInt()
         }
@@ -89,10 +89,10 @@ object KeyboardTheme {
             )
             ThemeStyle.FLUENT -> KeyboardColors(
                 style, dark, bg, ColorMath.mix(bg, text, 0.032f),
-                key = if (dark) 0xd9343b50.toInt() else 0xeaffffff.toInt(),
-                keyPressed = accent, special = if (dark) 0xd21d2436.toInt() else 0xcbd1daee.toInt(),
+                key = if (dark) 0xcc353a4a.toInt() else 0xe6ffffff.toInt(),
+                keyPressed = accent, special = if (dark) 0xd1242835.toInt() else 0xcbd0d8e9.toInt(),
                 text = text, subtle = subtle, accent = accent, onAccent = onAccent,
-                stroke = if (dark) 0x35ffffff else 0x221a2746,
+                stroke = if (dark) 0x23ffffff else 0x1a1a2746,
                 popup = if (dark) 0xff272e40.toInt() else 0xfff8faff.toInt(),
                 cornerDp = 8f, strokeDp = 0.75f, translucent = true,
             )
