@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Dictation recovery
+
+- Switching languages gives Android time to release the microphone. Rapid selections start only the last language. Stopping dictation cancels pending restarts.
+- Busy or disconnected speech services get up to two retries. Other failures explain what happened and how to recover.
+- Keep partial text across interruptions, use the dictation language for capitalisation and remove the preview of a spoken delete command before applying it.
+
 ### Keyboard polish
 
 - Choose individual Turnstile or Random slide. Old whole-keyboard preferences carry over to their individual equivalents. A tap, resize or window change settles unfinished motion.

@@ -22,6 +22,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
+import android.speech.SpeechRecognizer
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.view.ViewCompat
@@ -904,9 +905,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             if (id != current) {
                 if (!dictation) onSpaceLanguage(id)
                 else if (voice.isActive) {
-                    voice.stop()
                     voiceTagOverride = id
-                    voice.start(id)
+                    voice.switchLanguage(id)
+                    updateVoiceLanguage()
                 }
             }
         }
@@ -2770,6 +2771,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         override fun onStage(stage: com.metrowin.keyboard.voice.SpeechStage) {
             bar?.setSpeechStage(stage)
         }
+        override fun onPhraseEnd() = endVoiceText()
         override fun onLevel(db: Float) { bar?.setVoiceLevel(db) }
         // What is heard is written in the field as it comes, as the text being composed; the bar shows that it listens and what it hears.
         override fun onPartial(text: String) {
@@ -2780,8 +2782,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         override fun onResult(text: String) {
             val ic = currentInputConnection ?: return
             val said = if (prefs.voiceCommands) VoiceCommands.process(text, voiceTag()) else VoiceCommands.Result(text, 0)
-            if (said.deleteWords > 0) { endVoiceText(); repeat(said.deleteWords) { edit.deleteWord() }; return }
-            val spoken = if (prefs.voicePunct) VoiceCommands.polish(said.text, currentLayout().locale) else said.text
+            if (said.deleteWords > 0) {
+                // A partial transcript may already display the command itself.
+                if (voiceText) {
+                    if (!ic.commitText("", 1)) { endVoiceText(); return }
+                    voiceText = false
+                }
+                repeat(said.deleteWords) { edit.deleteWord() }
+                refreshContext()
+                updateShiftFromCursor()
+                return
+            }
+            val spoken = if (prefs.voicePunct) VoiceCommands.polish(said.text, Locale.forLanguageTag(voiceTag())) else said.text
             if (spoken.isBlank()) return
             if (!voiceText) startVoiceText(ic, spoken)
             ic.commitText(voiceLead + voiceCase(spoken) + " ", 1)
@@ -2794,7 +2806,24 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             startActivity(Intent(this@MetroWinIME, HelperActivity::class.java).putExtra(HelperActivity.EXTRA_MODE, HelperActivity.MODE_MIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         override fun onUnavailable() { Toast.makeText(this@MetroWinIME, R.string.voice_unavailable, Toast.LENGTH_LONG).show() }
-        override fun onError(code: Int) { Toast.makeText(this@MetroWinIME, getString(R.string.voice_error, code), Toast.LENGTH_SHORT).show() }
+        override fun onError(code: Int) {
+            val message = when (code) {
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> R.string.voice_permission
+                SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_NETWORK -> R.string.voice_network
+                SpeechRecognizer.ERROR_AUDIO -> R.string.voice_audio
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> R.string.voice_busy
+                SpeechRecognizer.ERROR_SERVER_DISCONNECTED, SpeechRecognizer.ERROR_SERVER -> R.string.voice_disconnected
+                SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> R.string.voice_limit
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+                    voiceTagOverride = null
+                    if (code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) R.string.voice_missing
+                    else R.string.voice_unsupported
+                }
+                SpeechRecognizer.ERROR_CLIENT -> R.string.voice_client
+                else -> R.string.voice_error
+            }
+            Toast.makeText(this@MetroWinIME, getString(message, code), Toast.LENGTH_LONG).show()
+        }
     }
 
     private var voiceText = false
@@ -2826,7 +2855,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         voiceText = true
     }
 
-    private fun voiceCase(text: String) = if (voiceCapital) text.replaceFirstChar { it.titlecase(currentLayout().locale) } else text
+    private fun voiceCase(text: String) = if (voiceCapital) text.replaceFirstChar { it.titlecase(Locale.forLanguageTag(voiceTag())) } else text
 
     /** A key, a suggestion or the end of dictation arrives: what was heard so far stays in the field as normal text. */
     private fun endVoiceText() {

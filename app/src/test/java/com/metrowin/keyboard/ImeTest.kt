@@ -327,6 +327,20 @@ class ImeTest {
         assertEquals("ciao", text)
     }
 
+    @Test fun spokenDeleteRemovesThePreviousWordEvenWhenTheCommandWasPreviewed() {
+        ime.ic!!.commitText("uno due ", 1)
+        ime.voiceCallbacks.onPartial("cancella")
+        ime.voiceCallbacks.onResult("cancella")
+        assertEquals("uno ", text)
+    }
+
+    @Test fun nextPhraseAfterAnInterruptionKeepsThePreviousTranscript() {
+        ime.voiceCallbacks.onPartial("ciao")
+        ime.voiceCallbacks.onPhraseEnd()
+        ime.voiceCallbacks.onResult("mondo")
+        assertEquals("ciao mondo ", text.lowercase())
+    }
+
     @Test fun heardTextIsWrittenInTheFieldAsItComes() {
         val v = ime.voiceCallbacks
         v.onPartial("ciao co"); idle()

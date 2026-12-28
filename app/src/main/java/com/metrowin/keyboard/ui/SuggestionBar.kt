@@ -500,6 +500,8 @@ class SuggestionBar(context: Context) : View(context) {
         stage = next
         if (next == SpeechStage.WAITING) levels.fill(0f)
         voiceLabel = context.getString(when (stage) {
+            SpeechStage.SWITCHING -> R.string.voice_switching
+            SpeechStage.RECONNECTING -> R.string.voice_reconnecting
             SpeechStage.WAITING -> R.string.voice_waiting
             SpeechStage.SPEAKING -> R.string.voice_listening_word
             SpeechStage.PROCESSING -> R.string.voice_finishing
