@@ -177,18 +177,24 @@ dependencies {
 
 // Prepare Robolectric framework dependencies through Gradle instead of
 // downloading them separately during unit test execution.
-val robolectricSdkVersions = listOf(
-    "14-robolectric-10818077-i7",
-    "15-robolectric-12650502-i7"
-)
+val robolectricJars = providers.fileContents(
+    rootProject.layout.projectDirectory.file("tools/robolectric.sha256")
+).asText.get().lineSequence().filter { it.isNotBlank() }.map { it.substringAfter("  ").trim() }.toList()
 
-val robolectricSdkArchives = robolectricSdkVersions.map { version ->
-    configurations.detachedConfiguration(
-        dependencies.create(
-            "org.robolectric:android-all-instrumented:$version@jar"
-        )
-    ).apply {
-        isTransitive = false
+val robolectricSdkArchives = if (providers.gradleProperty("verifiedRobolectric").orNull == "true") {
+    // The CI fetch step has already checked both files against the manifest.
+    robolectricJars.map { jar ->
+        rootProject.file(".gradle/verified-robolectric/$jar").also {
+            check(it.isFile) { "Missing $jar. Run bash tools/prepare-robolectric.sh first." }
+        }
+    }
+} else {
+    // Local builds continue to use Gradle's normal dependency cache.
+    robolectricJars.map { jar ->
+        val version = jar.removePrefix("android-all-instrumented-").removeSuffix(".jar")
+        configurations.detachedConfiguration(
+            dependencies.create("org.robolectric:android-all-instrumented:$version@jar")
+        ).apply { isTransitive = false }
     }
 }
 
