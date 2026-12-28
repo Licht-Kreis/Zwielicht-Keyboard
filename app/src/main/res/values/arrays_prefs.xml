@@ -3,7 +3,7 @@
     <string-array name="ds_names"><item>@string/ds_period</item><item>@string/ds_comma</item><item>@string/ds_colon</item></string-array>
     <string-array name="ds_values"><item>.</item><item>,</item><item>:</item></string-array>
     <string-array name="ar_names"><item>@string/ar_auto</item><item>@string/ar_on</item><item>@string/ar_off</item></string-array>
-    <string-array name="ar_values"><item>auto</item><item>on</item><item>off</item></string-array>
+    <string-array name="ar_values"><item>selection</item><item>on</item><item>off</item></string-array>
     <string-array name="oh_names"><item>@string/oh_off</item><item>@string/oh_left</item><item>@string/oh_right</item></string-array>
     <string-array name="oh_values"><item>off</item><item>left</item><item>right</item></string-array>
     <string-array name="arr_names"><item>@string/arr_native</item><item>QWERTY</item><item>QWERTZ</item><item>AZERTY</item><item>Dvorak</item><item>Colemak</item></string-array>

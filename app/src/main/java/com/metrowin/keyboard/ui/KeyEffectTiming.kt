@@ -35,13 +35,6 @@ internal object KeyEffectTiming {
         return distance * remaining * remaining * (1f + 0.35f * t)
     }
 
-    /** One easing curve for the entire panel, with a little of the top visible on frame one. */
-    fun panelSlide(elapsed: Long, duration: Long): Float {
-        if (duration <= 0L || elapsed >= duration) return 0f
-        val remaining = 1f - elapsed.coerceAtLeast(0L).toFloat() / duration
-        return 0.90f * remaining * remaining * remaining
-    }
-
     fun fade(elapsed: Long, duration: Long): Float {
         if (duration <= 0 || elapsed < 0 || elapsed >= duration) return 0f
         val t = 1f - elapsed.toFloat() / duration

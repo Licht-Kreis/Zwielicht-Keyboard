@@ -28,7 +28,7 @@ Already using MetroWin? The two keyboards install side by side and keep separate
 
 ## Type with both thumbs
 
-![Wide split keyboard with a number row and English and Spanish enabled](docs/screenshots/split.png)
+![Split Fluent keyboard with a language key, a cursor dot between Z and X, and English and Spanish enabled](docs/screenshots/split.png)
 
 **Split layout** brings the keys within reach on a tablet or unfolded phone. Automatic mode switches at a smallest screen width of 600 dp. Adjust the centre gap, force a split on a smaller display or dock a narrower keyboard to either side. Portrait and landscape can have different key heights, spacing and number rows.
 
@@ -37,10 +37,15 @@ Already using MetroWin? The two keyboards install side by side and keep separate
 | Try this | What happens |
 | --- | --- |
 | Hold Space and slide to a tool | **SpaceTask** opens it when you lift your thumb. |
-| Slide up over the globe | Pick a language directly. Release on the globe to cycle. |
+| Tap **ENG**, **SPA** or another language key | Cycle through enabled layouts. Hold the key to choose one by name. Hide it under **Size and layout** for more space. |
+| Release on the SpaceTask globe | Open the language list. You can also slide up to a language if the shortcuts fit. |
 | Type `@` and part of a name | Optional contact suggestions put matching favourites first. |
 | Enable speed and counts | The space bar shows your pace and the current field’s word and letter counts. |
 | Run calibration | A short typing exercise tunes touch detection while the key positions stay fixed. Live calibration can continue adjusting as you type. |
+
+| Hold Space | Hold the language key |
+| :---: | :---: |
+| ![SpaceTask showing nine tools including GIFs and Help](docs/screenshots/spacetask.png) | ![Spanish selected in the in-keyboard layout chooser](docs/screenshots/languages.png) |
 
 <details>
 <summary><strong>Layouts and dictionaries</strong></summary>
@@ -55,7 +60,7 @@ English, Spanish and German include extended offline dictionaries, with addition
 
 <p align="center"><img src="docs/screenshots/compass.png" width="620" alt="Cursor compass with a bearing tape, speed rail, SEL 6 and the editing action row"></p>
 
-Hold the dot near **Shift** and pull in the direction you want to move. Pull farther to speed up. Keep a second finger on the keyboard to extend a selection, then lift that finger to move normally.
+Hold the dot between **Z** and **X** on QWERTY and pull in the direction you want to move. Pull farther to speed up. Keep a second finger on the keyboard to extend a selection, then lift that finger to move normally.
 
 Turn on **Settings → Typing → Cursor compass** to see the bearing tape and speed rail. The keys dim while the stick is active. **SEL** shows the selection length when the editor supplies it and the field allows it. Move the stick to the right or give it its own colour. [Cursor controls and accessibility](docs/CURSOR_COMPASS.md)
 
@@ -97,7 +102,7 @@ Open **Appearance** and set **Keyboard background** and **Settings background** 
 | :---: | :---: |
 | ![Static blue planes behind Metro keys](docs/screenshots/metro-static.png) | ![Fine strands behind Fluent keys](docs/screenshots/fluent-static.png) |
 
-The scenes use the geometry and timing of the [Licht Kreis archive](https://licht-kreis.github.io/archive/). Metro moves three intersecting planes. Fluent layers fine silver and gold curves over a soft glow. Both run offline. Light mode uses a brighter palette. If Android disables animations, the scene holds still. High contrast and pure black in dark mode hide built-in scenes.
+The [Licht Kreis archive](https://licht-kreis.github.io/archive/) inspired both scenes. Metro moves three intersecting planes together. Fluent drifts a cached layer of silver and gold curves over a soft glow. The artwork adapts to the shape of the window. Both run offline. Light mode uses a brighter palette. If Android disables animations, the scene holds still. High contrast and pure black in dark mode hide built-in scenes.
 
 **Your picture** is a separate keyboard option. It takes priority while enabled. Switch off **Picture behind the keys** to see the previous built-in choice again. In Fluent, **About and links** contains **Privacy and about** and **On GitHub** on both phones and wide displays.
 
@@ -117,10 +122,12 @@ Classic becomes Metro. Modern Glass and Modern Droid become Fluent. The same map
 
 In **Settings → Appearance → Key animations**, choose how the keyboard arrives.
 
-| Motion | Individual keys | Whole keyboard |
-| --- | --- | --- |
-| **Turnstile** | Each key swings around a randomly chosen edge. | The page turns when switching layouts or returning from a panel. |
-| **Slide** | Each key glides in from its own direction with a short stagger. | The suggestion strip and keys slide up together. |
+| Animation | How the keys move |
+| --- | --- |
+| **Turnstile** | Each key swings around a randomly chosen edge. |
+| **Random slide** | Each key glides in from its own direction with a short stagger. |
+
+Older whole-keyboard choices switch to their corresponding individual-key animation. Hiding, switching or resizing the keyboard clears an unfinished entrance.
 
 Tap to start typing immediately. Add a **touch ripple** or a fading **afterglow**. For RGB lighting, choose a static rainbow, a moving wave or a random colour on each press. Adjust brightness, speed and fade time independently.
 
@@ -140,10 +147,15 @@ Choose the synthesised click, Android sounds or your own audio. Assign different
 | ![Clipboard history with a masked sample code, link and note](docs/screenshots/clipboard.png) | ![Editing panel with selection and clipboard commands](docs/screenshots/edit.png) |
 
 - **Clipboard** keeps text and pictures, with search, tags, pins and expiry controls. Recognised codes, IBANs and long card-like numbers show only their ending in previews. Hold a card to reveal it. Masking changes the preview only.
-- **Editing** puts undo, redo, selection and quick settings in reach. A separate action row can appear automatically when you select text.
+- **Editing** puts undo, redo, selection and quick settings in reach. Tap the pencil beside the clipboard filters to open Edit, or the clipboard in Edit to go back. Android handles selections by default. To add the keyboard’s icon row, choose **Typing → Editing row above the keys**.
 - **Emoji and GIFs** have searchable panels. Scroll through emoji categories, or search a local GIF folder or a configured provider while the keyboard stays available.
 - **Translation** works with selected text, the field or the clipboard. Review the result before replacing, inserting or copying it.
-- **Dictation** shows live speech feedback. Choose how typing interrupts it and whether to use on-device recognition where available.
+
+| Pick a dictation language | Speak in Fluent |
+| :---: | :---: |
+| ![English, Spanish and Japanese in the dictation picker](docs/screenshots/dictation.png) | ![Fluent voice waveform and microphone meter](docs/screenshots/speech.png) |
+
+- **Dictation** shows when the recogniser is waiting, hearing speech or processing a phrase. Tap the language code to choose another dictation language without changing the keyboard. Metro shows a level history. Fluent draws a continuous curve. Choose how typing interrupts it and whether to use on-device recognition where available.
 
 <details>
 <summary><strong>See the scrollable emoji categories</strong></summary>
@@ -170,7 +182,7 @@ cd Zwielicht-Keyboard
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-To compare a debug build with an installed release, run `./gradlew -PpreviewInstall=true assembleDebug`. Android lists the second keyboard as **Zwielicht Preview** (`com.zwielicht.keyboard.preview`). It has separate settings and learned words. If an earlier preview is already installed, use `./gradlew -PpreviewInstall=archive assembleDebug` to install **Zwielicht Archive** (`com.zwielicht.keyboard.preview.archive`) alongside it. Both preview options affect debug builds only. To regenerate the theme screenshots, run `./gradlew testDebugUnitTest --tests '*SurfaceTest'` and look in `app/build/showcase/`.
+To compare a debug build with an installed release, run `./gradlew -PpreviewInstall=true assembleDebug`. Android lists the second keyboard as **Zwielicht Preview** (`com.zwielicht.keyboard.preview`). It has separate settings and learned words. If an earlier preview is already installed, use `./gradlew -PpreviewInstall=archive assembleDebug` to install **Zwielicht Archive** (`com.zwielicht.keyboard.preview.archive`) alongside it. The polish build uses `-PpreviewInstall=polish` and installs as **Zwielicht Polish**. All preview options affect debug builds only. To regenerate the theme screenshots, run `./gradlew testDebugUnitTest --tests '*SurfaceTest'` and look in `app/build/showcase/`.
 
 Find the debug APK under `app/build/outputs/apk/debug/`. For the full Japanese dictionary, run the following from the repository root in Bash or WSL with Python 3, curl and bzip2 installed.
 

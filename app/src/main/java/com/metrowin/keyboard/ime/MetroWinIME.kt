@@ -26,9 +26,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.metrowin.keyboard.ui.KeyboardPanel
 import com.metrowin.keyboard.ui.appear
-import com.metrowin.keyboard.KeyEntrance
 import com.metrowin.keyboard.AppRules
 import com.metrowin.keyboard.K
 import com.metrowin.keyboard.KeyboardApp
@@ -102,8 +100,6 @@ private const val MAX_SLOTS = 12     // three primary candidates and up to nine 
 // Keep correction and personal learning out of the legacy MetroWin Launcher app-list search field.
 private const val METROWIN_LAUNCHER_PACKAGE = "com.metrowin.launcher"
 
-private const val TURNSTILE_PAGE_MS = 190L
-private const val TURNSTILE_ANGLE = -62f
 private const val ACTION_ROW_IME_TRANSITION_GUARD_MS = 300L
 
 /**
@@ -148,7 +144,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private val prefs get() = app.prefs
 
     // views
-    private var root: KeyboardPanel? = null
+    private var root: LinearLayout? = null
     private var bar: SuggestionBar? = null
     private var strip: FrameLayout? = null
     private var frame: FrameLayout? = null
@@ -189,12 +185,6 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var lastEdit = 0L
     private var navInset = 0
     private var colors: KeyboardColors? = null
-
-    // Turnstile transition lifecycle. A generation invalidates callbacks from older presentations.
-    private var turnstileGeneration = 0
-    private var pendingTurnstileStart: Runnable? = null
-    private var pendingTurnstileView: View? = null
-    private var turnstileAnimatorView: View? = null
 
     // state
     private var engine: LanguageEngine? = null
@@ -248,8 +238,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             key == K.UPDATE_BLOCKED || key == K.UPDATE_NEWEST) {
             return@OnSharedPreferenceChangeListener
         }
-        if (key == K.TILE_STYLE) cancelTurnstile()
+        if (key == K.TILE_STYLE) keyboard?.stopTiles()
         if (key == K.LANGUAGES || key == K.CURRENT_LANGUAGE) {
+            closePicker()
+            voice.stop()
+            voiceTagOverride = null
             clearJapaneseContext()
             reconversion = null
             closeJapanesePanel(clear = true)
@@ -304,10 +297,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     override fun onDestroy() {
+        closePicker()
         clearUpdateNotice()
         main.removeCallbacks(expireConversion)
         resetJapanese()
-        cancelTurnstile()
+        keyboard?.stopTiles()
         keyboard?.clearEffects()
         prefs.sp.unregisterOnSharedPreferenceChangeListener(prefsListener)
         AdaptiveColor.remove(adaptiveListener)
@@ -323,9 +317,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onEvaluateFullscreenMode() = false
 
     override fun onCreateInputView(): View {
+        closePicker()
         clearUpdateNotice()
         closeJapanesePanel(clear = true)
-        cancelTurnstile()
+        keyboard?.stopTiles()
         dropPanels()
         val ctx = this
         val kb = KeyboardView(ctx).also { it.listener = this }
@@ -355,7 +350,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
         frame.addView(kb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val strip = FrameLayout(ctx).apply { visibility = View.GONE }
-        val root = KeyboardPanel(ctx).apply { clipChildren = false }
+        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         barRow.addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val expand = JapaneseExpandButton(ctx).apply {
             visibility = View.GONE
@@ -403,9 +398,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         clearUpdateNotice()
+        closePicker()
+        if (!restarting) {
+            voice.stop()
+            voiceTagOverride = null
+        }
         super.onStartInput(attribute, restarting)
         stickyCtrl = false; stickyAlt = false
-        cancelTurnstile()
+        keyboard?.stopTiles()
         keyboard?.clearEffects()
         keyboard?.cancelStickGesture()
         bar?.setCursorCompassActive(false)
@@ -438,13 +438,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // The Japanese dictionary is read in the background as soon as it can be needed.
         if (currentLayout().romaji && prefs.japaneseConvert) app.ja.start()
         if (!restarting && prefs.turnstile && !prefs.highContrast && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            val style = prefs.keyEntrance
-            if (style == KeyEntrance.WHOLE_SLIDE) {
-                root?.slideUp(prefs.tileDuration.toLong())
-            } else {
-                keyboard?.startTiles(prefs.tileDuration.toLong(), style)
-                bar?.playIntro()
-            }
+            keyboard?.startTiles(prefs.tileDuration.toLong(), prefs.keyEntrance)
+            bar?.playIntro()
         }
         offerUpdate()
     }
@@ -484,11 +479,19 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         bar?.let { if (it.hasStatus(notice)) it.setStatus(null) }
     }
 
+    override fun onWindowHidden() {
+        closePicker()
+        keyboard?.clearEffects()
+        voice.stop()
+        super.onWindowHidden()
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
+        closePicker()
         clearUpdateNotice()
         actionRowAnimationReadyAt = Long.MAX_VALUE
         actionRow?.setShown(false, animate = false)
-        cancelTurnstile()
+        keyboard?.stopTiles()
         keyboard?.cancelStickGesture()
         bar?.setCursorCompassActive(false)
         main.removeCallbacks(gifSearchRun)
@@ -503,6 +506,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     override fun onFinishInput() {
+        closePicker()
+        voice.stop()
         clearUpdateNotice()
         super.onFinishInput()
         finishComposingQuietly()
@@ -542,7 +547,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     /** The row of editing buttons: always, never, or only while some text is selected. */
     private fun updateActionRow() {
-        val show = panel == Panel.NONE && when (prefs.actionRow) { "on" -> true; "auto" -> hasSelection; else -> false } &&
+        val show = panel == Panel.NONE && when (prefs.actionRow) { "on" -> true; "selection" -> hasSelection; else -> false } &&
             field != Field.NONE && field != Field.PASSWORD && field != Field.NUMBER && field != Field.PHONE
         actionRow?.setShown(show, animate = SystemClock.uptimeMillis() >= actionRowAnimationReadyAt)
     }
@@ -688,11 +693,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             traces && prefs.keyRipple, traces && prefs.keyGlow, rgb,
             if (prefs.highContrast) 0 else prefs.keyLight, prefs.keyFade, prefs.keyWave * 1000
         ))
-        if (!prefs.turnstile || prefs.highContrast) {
-            root?.finishSlide()
-            if (pendingTurnstileStart != null || turnstileAnimatorView != null) cancelTurnstile()
-            else kb.stopTiles()
-        }
+        if (!prefs.turnstile || prefs.highContrast) kb.stopTiles()
         bar?.setBarHeight(when (prefs.barSize) { "small" -> 38f; "large" -> 54f; else -> 46f })
         editPanel?.setColors(c)
         actionRow?.setColors(c); updateActionRow()
@@ -705,7 +706,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         bar?.setCursorCompassEnabled(prefs.cursorCompass)
         kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT && !currentLayout().romaji, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
         bar?.setFade(prefs.suggestFade); bar?.setQuickTool(Tool.quickFrom(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.quickFrom(prefs.quickTool) == Tool.CLIPBOARD)
-        bar?.setMicButton(prefs.micButton); bar?.setVoiceLabel(voiceLabelText())
+        bar?.setMicButton(prefs.micButton); updateVoiceLanguage()
         clipboardPanel?.setImagesEnabled(prefs.clipboardImages)
         feedback.prepare()
         val layout = currentLayout()
@@ -753,7 +754,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 Page.NUMBERS -> KeyboardBuilder.numbers(field == Field.PHONE)
             })
         }
-        kb.setLanguageName(layout.name, spaceOthers(layout), layout.locale.language.uppercase())
+        val label = if (several) runCatching { layout.locale.isO3Language }.getOrNull()
+            ?.takeIf { it.isNotBlank() }?.uppercase() ?: layout.locale.language.uppercase() else ""
+        kb.setLanguageName(layout.name, spaceOthers(layout), layout.locale.language.uppercase(), label)
         kb.setSpaceLanguageSwitch(several && !prefs.languageKey)
         kb.setShift(shift)
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
@@ -818,7 +821,6 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // --- keys -------------------------------------------------------------------------------------------------------
 
     override fun onPress(key: Key) {
-        root?.finishSlide()
         clearUpdateNotice()
         // A key may end dictation (the setting): space and backspace by default, any key, or none. What was heard stays in the field.
         if (voice.isActive && stopsDictation(key)) voice.stop()
@@ -867,12 +869,50 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             KeyType.BACKSPACE -> { lastSwipe = null; backspace(repeat) }
             KeyType.ENTER -> { lastSwipe = null; enter() }
             KeyType.SPACE -> { lastSwipe = null; space() }
-            KeyType.SYMBOLS -> { finishWord(false); page = if (page == Page.LETTERS) Page.SYMBOLS_1 else Page.LETTERS; applyKeyboardPage(); turnstile(TURNSTILE_PAGE_MS) }
-            KeyType.SYMBOLS_PAGE -> { page = when (page) { Page.SYMBOLS_1 -> Page.SYMBOLS_2; Page.SYMBOLS_2 -> Page.SYMBOLS_3; else -> Page.SYMBOLS_1 }; applyKeyboardPage(); if (prefs.keyEntrance != KeyEntrance.WHOLE) turnstile(TURNSTILE_PAGE_MS) }
+            KeyType.SYMBOLS -> { finishWord(false); page = if (page == Page.LETTERS) Page.SYMBOLS_1 else Page.LETTERS; applyKeyboardPage(); animatePageKeys() }
+            KeyType.SYMBOLS_PAGE -> { page = when (page) { Page.SYMBOLS_1 -> Page.SYMBOLS_2; Page.SYMBOLS_2 -> Page.SYMBOLS_3; else -> Page.SYMBOLS_1 }; applyKeyboardPage(); animatePageKeys() }
             KeyType.EMOJI -> { finishWord(false); showPanel(Panel.EMOJI) }
             KeyType.LANGUAGE -> switchLanguage()
             KeyType.CHAR -> typeText(key.label)
         }
+    }
+
+    private var picker: com.metrowin.keyboard.ui.LanguagePicker? = null
+
+    private fun closePicker() {
+        val view = picker ?: return
+        picker = null
+        frame?.removeView(view)
+        keyboard?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    private fun chooseLanguage(dictation: Boolean) {
+        if (picker != null) return closePicker()
+        val kb = keyboard ?: return
+        val c = colors ?: return
+        val layouts = activeLayouts()
+        val choices = if (dictation) layouts.distinctBy { it.locale.toLanguageTag() }.map {
+            it.locale.toLanguageTag() to it.locale.getDisplayName(it.locale).replaceFirstChar { letter -> letter.titlecase(it.locale) }
+        } else layouts.map { it.id to it.name }
+        if (choices.size < 2) return
+        kb.stopTiles()
+        closeJapanesePanel()
+        val title = getString(if (dictation) R.string.dictation_language else R.string.keyboard_language)
+        val current = if (dictation) voiceTag() else currentLayout().id
+        val view = com.metrowin.keyboard.ui.LanguagePicker(this, kb, c, title, choices, current, ::closePicker) { id ->
+            closePicker()
+            if (id != current) {
+                if (!dictation) onSpaceLanguage(id)
+                else if (voice.isActive) {
+                    voice.stop()
+                    voiceTagOverride = id
+                    voice.start(id)
+                }
+            }
+        }
+        picker = view
+        kb.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        frame?.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     private fun switchLanguage() {
@@ -958,7 +998,6 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     override fun onStickAction(dx: Int, dy: Int, select: Boolean) {
-        root?.finishSlide()
         reconversion = null
         finishWord(false)
         onStickMove(dx, dy, select)
@@ -979,7 +1018,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onPulse(strength: Float, ms: Int) = feedback.pulse(strength, ms)
 
-    override fun onLanguageLongPress() { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
+    override fun onLanguageLongPress() {
+        if (activeLayouts().size > 1) chooseLanguage(dictation = false)
+        else (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+    }
 
     override fun onBackspaceSlide(words: Int) {
         reconversion = null
@@ -2064,7 +2106,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             "edit" -> onTool(Tool.EDIT)
             "help" -> onTool(Tool.HELP)
             "settings" -> onTool(Tool.SETTINGS)
-            "language" -> switchLanguage()
+            "language" -> if (activeLayouts().size > 1) chooseLanguage(false) else switchLanguage()
         }
     }
 
@@ -2133,6 +2175,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private fun showPanelNow(p: Panel) {
+        closePicker()
         clearUpdateNotice()
         closeJapanesePanel(clear = true)
         reconversion = null
@@ -2145,7 +2188,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         strip?.removeAllViews()
         strip?.visibility = View.GONE
         if (p != Panel.NONE) {
-            cancelTurnstile()
+            keyboard?.stopTiles()
             keyboard?.clearEffects()
             bar?.closeTools()
             if (!voice.isActive) bar?.setStatus(null)
@@ -2186,180 +2229,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             shown.appear(fromY = resources.displayMetrics.density * 24)
         }
         // Back at the keys from the emoji, the clipboard, the GIFs...: they swing back in.
-        if (p == Panel.NONE && previous != Panel.NONE) turnstile(TURNSTILE_PAGE_MS)
+        if (p == Panel.NONE && previous != Panel.NONE) animatePageKeys()
     }
 
-    /**
-     * Cancels both a scheduled entrance and a running turnstile. Always restore the keyboard's
-     * visual state: an input view must never remain transparent because its animation was interrupted.
-     */
-    private fun cancelTurnstile() {
-        root?.finishSlide()
+    private fun animatePageKeys() {
         keyboard?.stopTiles()
-        turnstileGeneration++
-
-        val pendingView = pendingTurnstileView
-        val pending = pendingTurnstileStart
-        if (pending != null) pendingView?.removeCallbacks(pending)
-        pendingTurnstileStart = null
-        pendingTurnstileView = null
-
-        val animatedView = turnstileAnimatorView
-        if (animatedView != null) {
-            animatedView.animate().apply {
-                setListener(null)
-                cancel()
-            }
-            animatedView.rotationY = 0f
-            animatedView.alpha = 1f
+        if (prefs.turnstile && !prefs.highContrast) {
+            keyboard?.startTiles(minOf(190L, prefs.tileDuration.toLong()), prefs.keyEntrance)
         }
-        turnstileAnimatorView = null
-
-        keyboard?.let {
-            it.animate().apply {
-                setListener(null)
-                cancel()
-            }
-            it.rotationY = 0f
-            it.alpha = 1f
-        }
-    }
-
-    /**
-     * The keys swing in like a Windows Phone turnstile during page and panel transitions.
-     * Wait for the keyboard to be laid out before animating so an interrupted or newly attached
-     * view is never made transparent while it is not ready to draw.
-     */
-    private fun turnstile(ms: Long) {
-        val kb = keyboard ?: return
-
-        cancelTurnstile()
-        if (!prefs.turnstile || prefs.highContrast) return
-        val style = prefs.keyEntrance
-        if (style != KeyEntrance.WHOLE) {
-            val duration = minOf(ms, prefs.tileDuration.toLong())
-            if (style == KeyEntrance.WHOLE_SLIDE) root?.slideUp(duration)
-            else kb.startTiles(duration, style)
-            return
-        }
-
-        val durationScale = runCatching {
-            android.provider.Settings.Global.getFloat(
-                contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            )
-        }.getOrDefault(1f)
-
-        if (durationScale == 0f) return
-
-        val generation = turnstileGeneration
-        var layoutAttempts = 0
-
-        lateinit var waitForLayout: Runnable
-
-        fun isCurrent(): Boolean =
-            generation == turnstileGeneration && keyboard === kb && prefs.turnstile
-
-        fun isReady(): Boolean =
-            kb.isAttachedToWindow && kb.isLaidOut && kb.isShown && kb.width > 0 && kb.height > 0
-
-        fun startAnimation() {
-            if (!isCurrent()) return
-            if (!isReady()) {
-                waitForLayout.run()
-                return
-            }
-
-            val density = resources.displayMetrics.density
-            kb.cameraDistance = density * 9000f
-            kb.pivotX = 0f
-            kb.pivotY = kb.height / 2f
-            kb.rotationY = TURNSTILE_ANGLE
-            kb.alpha = 0f
-            turnstileAnimatorView = kb
-
-            val animator = kb.animate()
-                .rotationY(0f)
-                .alpha(1f)
-                .setDuration(ms)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
-
-            animator.setListener(object : android.animation.AnimatorListenerAdapter() {
-                private fun restoreIfCurrent() {
-                    if (generation != turnstileGeneration || keyboard !== kb) return
-                    kb.rotationY = 0f
-                    kb.alpha = 1f
-                    if (turnstileAnimatorView === kb) turnstileAnimatorView = null
-                }
-
-                override fun onAnimationCancel(animation: android.animation.Animator) {
-                    restoreIfCurrent()
-                }
-
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    restoreIfCurrent()
-                }
-            })
-            animator.start()
-        }
-
-        fun scheduleRetry() {
-            if (!isCurrent()) return
-            if (layoutAttempts >= 8) {
-                // If the window never becomes animation-ready, prefer a visible keyboard to a
-                // delayed or permanently blank one.
-                kb.rotationY = 0f
-                kb.alpha = 1f
-                pendingTurnstileStart = null
-                pendingTurnstileView = null
-                return
-            }
-            layoutAttempts++
-            val retry = Runnable {
-                pendingTurnstileStart = null
-                pendingTurnstileView = null
-                waitForLayout.run()
-            }
-            pendingTurnstileStart = retry
-            pendingTurnstileView = kb
-            kb.postOnAnimation(retry)
-        }
-
-        fun scheduleAnimationStart() {
-            val start = Runnable {
-                pendingTurnstileStart = null
-                pendingTurnstileView = null
-                if (!isCurrent()) return@Runnable
-                if (!isReady()) {
-                    waitForLayout.run()
-                } else {
-                    startAnimation()
-                }
-            }
-            pendingTurnstileStart = start
-            pendingTurnstileView = kb
-            kb.postOnAnimation(start)
-        }
-
-        waitForLayout = Runnable {
-            if (!isCurrent()) return@Runnable
-            if (!isReady()) {
-                scheduleRetry()
-                return@Runnable
-            }
-
-            scheduleAnimationStart()
-        }
-
-        val initial = Runnable {
-            pendingTurnstileStart = null
-            pendingTurnstileView = null
-            waitForLayout.run()
-        }
-        pendingTurnstileStart = initial
-        pendingTurnstileView = kb
-        kb.post(initial)
     }
 
     // --- editing ----------------------------------------------------------------------------------------------------
@@ -2368,6 +2245,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         override fun onBack() = showPanel(Panel.NONE)
 
         override fun onAction(id: String) {
+            if (id == "clipboard") return onTool(Tool.CLIPBOARD)
             finishWord(false)
             val rules = app.rules
             when (id) {
@@ -2432,6 +2310,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     // Hardware keyboards: Ctrl+Z / Y / A / X / C / V and Ctrl+Space (next language) while the keyboard is the active input method.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && picker != null) {
+            closePicker()
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && japanesePanel != null) {
             closeJapanesePanel()
             return true
@@ -2542,6 +2424,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // --- clipboard --------------------------------------------------------------------------------------------------
 
     private val clipListener2 = object : ClipboardPanel.Listener {
+        override fun onEditing() = onTool(Tool.EDIT)
         override fun onPaste(item: ClipItem) {
             val ic = currentInputConnection ?: return
             if (!item.image) { ic.commitText(item.text.orEmpty(), 1); return }
@@ -2872,17 +2755,20 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // --- voice ------------------------------------------------------------------------------------------------------
 
     private fun toggleVoice() {
-        if (voice.isActive) { voice.stop(); voicePaused = true } else { voicePaused = false; finishWord(false); voice.start(voiceTag()) }
+        if (voice.isActive) { voicePaused = true; voice.stop() } else { voicePaused = false; finishWord(false); voice.start(voiceTag()) }
     }
 
     internal val voiceCallbacks = object : VoiceInput.Callbacks {
         override fun onListening(on: Boolean) {
-            if (!on) endVoiceText()
+            if (!on) { closePicker(); endVoiceText() }
             bar?.setVoiceActive(on)
             updateBarRow(on)
-            if (on) bar?.setVoiceLabel(voiceLabelText())
+            if (on) updateVoiceLanguage()
             // Paused by a tap on the microphone: say so, and that the next tap goes on. (While it listens, the bar's own dictation look is shown.)
             bar?.setStatus(if (!on && voicePaused) getString(R.string.voice_paused) else null)
+        }
+        override fun onStage(stage: com.metrowin.keyboard.voice.SpeechStage) {
+            bar?.setSpeechStage(stage)
         }
         override fun onLevel(db: Float) { bar?.setVoiceLevel(db) }
         // What is heard is written in the field as it comes, as the text being composed; the bar shows that it listens and what it hears.
@@ -2915,28 +2801,20 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var voicePaused = false
     private var voiceTagOverride: String? = null
     private fun voiceTag() = voiceTagOverride ?: currentLayout().locale.toLanguageTag()
-    /** The word on the dictation bar. With more than one language active it also names the language heard, and a tap on the bar changes it. */
-    private fun voiceLabelText(): String {
-        val word = getString(R.string.voice_listening_word)
-        val several = activeLayouts().map { it.locale.toLanguageTag() }.distinct().size > 1
-        return if (several) word + " · " + Locale.forLanguageTag(voiceTag()).language.uppercase() + " ⟲" else word
+    private fun updateVoiceLanguage() {
+        val locale = Locale.forLanguageTag(voiceTag())
+        bar?.setVoiceLanguage(locale.language.uppercase(), activeLayouts().any { it.locale.toLanguageTag() != voiceTag() })
     }
 
-    /** The status text was tapped while listening: dictate in the next of the active languages. */
     override fun onStatusTap() {
         if (updateNotice?.let { bar?.hasStatus(it) } == true && !voice.isActive) {
             clearUpdateNotice()
             startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
-        if (!voice.isActive) return
-        val tags = activeLayouts().map { it.locale.toLanguageTag() }.distinct()
-        if (tags.size < 2) return
-        voiceTagOverride = tags[(tags.indexOf(voiceTag()) + 1) % tags.size]
-        bar?.setVoiceLabel(voiceLabelText())
-        voice.stop()
-        main.postDelayed({ voicePaused = false; voice.start(voiceTag()) }, 300)
+        if (voice.isActive && activeLayouts().any { it.locale.toLanguageTag() != voiceTag() }) chooseLanguage(dictation = true)
     }
+
     private var voiceLead = ""
     private var voiceCapital = false
 

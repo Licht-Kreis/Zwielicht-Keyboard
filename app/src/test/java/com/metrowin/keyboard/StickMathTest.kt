@@ -82,22 +82,19 @@ class StickMathTest {
     private val page = listOf(
         row(3f, Key(KeyType.CHAR, "q"), Key(KeyType.CHAR, "w"), Key(KeyType.CHAR, "e")),
         row(56f, Key(KeyType.CHAR, "a"), Key(KeyType.CHAR, "s"), Key(KeyType.CHAR, "d")),
-        row(109f, Key(KeyType.SHIFT, weight = 1.5f), Key(KeyType.CHAR, "z"), Key(KeyType.CHAR, "x"), Key(KeyType.BACKSPACE, weight = 1.5f)),
+        row(109f, Key(KeyType.SHIFT, weight = 1.5f), Key(KeyType.CHAR, "z"), Key(KeyType.CHAR, "x"), Key(KeyType.CHAR, "c"), Key(KeyType.BACKSPACE, weight = 1.5f)),
         row(162f, Key(KeyType.SYMBOLS, weight = 1.5f), Key(KeyType.CHAR, ","), Key(KeyType.SPACE, weight = 4f), Key(KeyType.CHAR, "."), Key(KeyType.ENTER, weight = 1.5f)),
     )
 
     @Test fun theStickSitsWhereFourKeysMeet() {
-        fun gap(row: List<Key>, right: Boolean) = if (right) (row[row.size - 2].right + row[row.size - 1].left) / 2f else (row[0].right + row[1].left) / 2f
         val above = page[2]; val bottom = page[3]
-        // Left: in the gap between shift and z and, below it, between the symbols key and the next one: halfway between the two gaps.
         val (x, y) = StickGeometry.anchor(page, right = false)!!
-        assertEquals((gap(above, false) + gap(bottom, false)) / 2f, x, 0.01f)
+        assertEquals((above[1].right + above[2].left) / 2f, x, 0.01f)
         // On the line between the last two rows (the space between the bottom of the one and the top of the other).
         assertEquals((above.maxOf { it.bottom } + bottom.minOf { it.top }) / 2f, y, 0.01f)
         assertEquals(160.5f, y, 0.01f)
-        // Right: between the last letter and the backspace, and between the full stop and enter.
         val (rx, ry) = StickGeometry.anchor(page, right = true)!!
-        assertEquals((gap(above, true) + gap(bottom, true)) / 2f, rx, 0.01f)
+        assertEquals((above[2].right + above[3].left) / 2f, rx, 0.01f)
         assertEquals(y, ry, 0f)
         assertTrue(rx > x)
     }

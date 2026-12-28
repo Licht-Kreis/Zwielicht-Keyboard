@@ -175,13 +175,11 @@ object K {
 }
 
 internal enum class KeyEntrance {
-    TILES, SLIDE, WHOLE, WHOLE_SLIDE;
+    TILES, SLIDE;
 
     companion object {
         fun from(value: String) = when (value) {
-            "slide" -> SLIDE
-            "whole" -> WHOLE
-            "whole_slide" -> WHOLE_SLIDE
+            "slide", "whole_slide" -> SLIDE
             else -> TILES
         }
     }
@@ -210,6 +208,13 @@ class Prefs(context: Context) {
 
     // Also run after restoring older backups and profiles, before a ListPreference reads the raw value.
     fun migrateTheme() {
+        // Older preference screens persisted "auto" even when untouched. Reserve
+        // "selection" for an explicit opt-in, including after a profile restore.
+        if (sp.getString(K.ACTION_ROW, null) == "auto") sp.edit().putString(K.ACTION_ROW, "off").apply()
+        when (sp.getString(K.TILE_STYLE, null)) {
+            "whole" -> sp.edit().putString(K.TILE_STYLE, "tiles").apply()
+            "whole_slide" -> sp.edit().putString(K.TILE_STYLE, "slide").apply()
+        }
         val old = sp.getString(K.THEME_STYLE, null) ?: return
         if (old == themeStyle) return
         val change = sp.edit().putString(K.THEME_STYLE, themeStyle)
@@ -351,7 +356,7 @@ class Prefs(context: Context) {
     val autoCapsMarks get() = s(K.AUTO_CAPS_MARKS, ".!?")
     val snippets get() = s(K.SNIPPETS, "")
     val customEmoticons get() = s(K.CUSTOM_EMOTICONS, "")
-    val actionRow get() = s(K.ACTION_ROW, "auto")
+    val actionRow get() = s(K.ACTION_ROW, "off")
     var oneHand: String
         get() = s(K.ONE_HAND, "off")
         set(v) { putString(K.ONE_HAND, v) }

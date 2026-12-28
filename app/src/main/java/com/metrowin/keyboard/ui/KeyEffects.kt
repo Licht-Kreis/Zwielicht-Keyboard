@@ -45,6 +45,9 @@ internal class KeyEffects(private val view: View) {
     private var dynamic = false
     private var animated = false
     private var wavePending = false
+    // A hidden IME window may drop the next vsync. Retire the transform independently
+    // of drawing and invalidate the cached display list even if no frame followed.
+    private val finishEntrance = Runnable { stopTurn() }
     private val waveFrame = Runnable {
         wavePending = false
         if (view.isShown && view.windowVisibility == View.VISIBLE && config.rgb == "wave") view.invalidate()
@@ -63,7 +66,8 @@ internal class KeyEffects(private val view: View) {
     val turning get() = pending || start >= 0
 
     fun startEntrance(ms: Long, style: KeyEntrance) {
-        if (!ValueAnimator.areAnimatorsEnabled()) return
+        stopTurn()
+        if (ms <= 0L || !ValueAnimator.areAnimatorsEnabled()) return
         entrance = style
         seed = Random.nextInt()
         duration = ms
@@ -73,7 +77,9 @@ internal class KeyEffects(private val view: View) {
     }
 
     fun stopTurn() {
-        if (turning) view.invalidate()
+        if (!turning) return
+        view.removeCallbacks(finishEntrance)
+        view.invalidate()
         pending = false
         start = -1L
     }
@@ -101,9 +107,10 @@ internal class KeyEffects(private val view: View) {
         if (!animated) clear()
         if (pending) {
             start = now
+            view.postDelayed(finishEntrance, duration)
             pending = false
         }
-        if (start >= 0 && now - start >= duration) start = -1L
+        if (start >= 0 && now - start >= duration) stopTurn()
         dynamic = start >= 0
     }
 

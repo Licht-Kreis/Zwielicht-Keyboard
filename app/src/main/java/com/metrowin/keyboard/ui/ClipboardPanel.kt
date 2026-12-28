@@ -35,6 +35,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
         fun onAddImage()
         fun onBack()
         fun onSearch()
+        fun onEditing() {}
         fun onEdit(item: ClipItem)
         fun onTag(item: ClipItem)
         fun onKindAction(kind: ClipKind, text: String)
@@ -51,6 +52,11 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
     private val adapter = Rows()
     private val empty = TextView(context)
     private val back = IconButton(context, null, "ABC")
+    private val editBtn = IconButton(context, Icon.EDIT).apply {
+        contentDescription = context.getString(R.string.st_edit)
+        tooltipText = contentDescription
+        onClick = { listener?.onEditing() }
+    }
     private val searchBtn = IconButton(context, Icon.SEARCH)
     private val selectBtn = IconButton(context, Icon.CHECK)
     private val add = IconButton(context, Icon.IMAGE)
@@ -65,12 +71,17 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
 
     init {
         orientation = VERTICAL
-        title.textSize = 16f; title.gravity = Gravity.CENTER_VERTICAL; title.maxLines = 1; title.typeface = Fonts.semibold(context)
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        title.setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        title.gravity = Gravity.CENTER_VERTICAL; title.maxLines = 1; title.typeface = Fonts.semibold(context)
         title.setPadding(dp(8f).toInt(), 0, 0, 0)
         layoutHeader()
         addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
         chipsScroll.addView(chips)
-        addView(chipsScroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36f).toInt()))
+        val filters = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        filters.addView(chipsScroll, LayoutParams(0, dp(36f).toInt(), 1f))
+        filters.addView(editBtn, LayoutParams(dp(48f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(filters, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
         val frame = FrameLayout(context)
         list.layoutManager = LinearLayoutManager(context)
         list.adapter = adapter
@@ -96,6 +107,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
 
     private fun layoutHeader() {
         top.removeAllViews()
+        editBtn.visibility = if (selecting) GONE else VISIBLE
         top.addView(back, LayoutParams(dp(64f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         top.addView(title, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         if (selecting) {
@@ -114,7 +126,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
         colors = c
         setBackgroundColor(c.background)
         title.setTextColor(c.text); empty.setTextColor(c.subtle)
-        listOf(back, searchBtn, selectBtn, add, clear, joinBtn, pasteBtn).forEach { it.colors = c; it.invalidate() }
+        listOf(back, editBtn, searchBtn, selectBtn, add, clear, joinBtn, pasteBtn).forEach { it.colors = c; it.invalidate() }
         adapter.notifyDataSetChanged(); rebuildChips()
     }
 

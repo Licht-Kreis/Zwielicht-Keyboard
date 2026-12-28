@@ -34,6 +34,11 @@ class EditPanel(context: Context) : LinearLayout(context) {
     private var colors: KeyboardColors? = null
     private var page = 0
     private val back = IconButton(context, null, "ABC")
+    private val clips = IconButton(context, Icon.CLIPBOARD).apply {
+        contentDescription = context.getString(R.string.screen_clipboard)
+        tooltipText = contentDescription
+        onClick = { listener?.onAction("clipboard") }
+    }
     private val tabEdit = IconButton(context, null, context.getString(R.string.edit_tab_edit))
     private val tabQuick = IconButton(context, null, context.getString(R.string.edit_tab_quick))
     private val body = LinearLayout(context).apply { orientation = VERTICAL }
@@ -64,6 +69,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
         top.addView(back, LayoutParams(dp(64f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         top.addView(tabEdit, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         top.addView(tabQuick, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        top.addView(clips, LayoutParams(dp(48f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
         addView(scroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         back.onClick = { listener?.onBack() }
@@ -75,11 +81,11 @@ class EditPanel(context: Context) : LinearLayout(context) {
         if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
-        listOf(back, tabEdit, tabQuick).forEach { it.colors = c; it.invalidate() }
+        listOf(back, clips, tabEdit, tabQuick).forEach { it.colors = c; it.invalidate() }
         build()
     }
 
-    fun open() { show(page) }
+    fun open() { show(0) }
 
     fun refresh() = tiles.forEach { (a, v) -> style(a, v) }
 

@@ -5,7 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 
-enum class Icon { SHIFT, SHIFT_LOCK, BACKSPACE, ENTER, SEARCH, SEND, ARROW_RIGHT, CHECK, EMOJI, GLOBE, MIC, CLIPBOARD, GIF, SETTINGS, GRID, CLOSE, PIN, PLUS, TRASH, IMAGE, ELLIPSIS, SWAP, HELP, TRANSLATE, COPY, CHEVRON_LEFT, CHEVRON_RIGHT, EDIT, STAR, HISTORY, FILTER, SHIELD, CODE, DOWNLOAD, PERSON, CHART, BACKUP }
+enum class Icon { SHIFT, SHIFT_LOCK, BACKSPACE, ENTER, SEARCH, SEND, ARROW_RIGHT, CHECK, EMOJI, GLOBE, MIC, CLIPBOARD, GIF, SETTINGS, GRID, CLOSE, PIN, PLUS, TRASH, IMAGE, ELLIPSIS, SWAP, HELP, TRANSLATE, COPY, CHEVRON_LEFT, CHEVRON_RIGHT, EDIT, STAR, HISTORY, FILTER, SHIELD, CODE, DOWNLOAD, PERSON, CHART, BACKUP, UNDO, REDO, SELECT_ALL, CUT, PASTE }
 
 /** The icons of the keyboard, drawn with paths in a -1..1 square so they are crisp at any size and take the colour of the theme. */
 object Icons {
@@ -145,11 +145,14 @@ object Icons {
             Icon.GIF -> {
                 paint.style = Paint.Style.STROKE
                 rect.set(-0.95f, -0.6f, 0.95f, 0.6f); c.drawRoundRect(rect, 0.25f, 0.25f, paint)
-                paint.style = Paint.Style.FILL
-                val old = paint.textSize; val align = paint.textAlign
-                paint.textAlign = Paint.Align.CENTER; paint.textSize = 0.62f; paint.isFakeBoldText = true
-                c.drawText("GIF", 0f, 0.22f, paint)
-                paint.isFakeBoldText = false; paint.textSize = old; paint.textAlign = align
+                // Fractional font sizes round differently on some GPUs. Use strokes throughout.
+                paint.strokeWidth = .106f
+                rect.set(-.68f, -.31f, -.18f, .31f)
+                c.drawArc(rect, 310f, -310f, false, paint)
+                c.drawLine(-.18f, 0f, -.38f, 0f, paint)
+                c.drawLine(.04f, -.31f, .04f, .31f, paint)
+                path.reset(); path.moveTo(.69f, -.31f); path.lineTo(.32f, -.31f); path.lineTo(.32f, .31f)
+                path.moveTo(.32f, -.02f); path.lineTo(.6f, -.02f); c.drawPath(path, paint)
             }
             Icon.SETTINGS -> {
                 paint.style = Paint.Style.STROKE
@@ -199,23 +202,59 @@ object Icons {
             }
             Icon.HELP -> {
                 paint.style = Paint.Style.STROKE
-                c.drawCircle(0f, 0f, 0.85f, paint)
+                c.drawCircle(0f, 0f, .86f, paint)
+                paint.strokeWidth = .14f
+                path.reset(); path.moveTo(-.24f, -.24f)
+                path.cubicTo(-.22f, -.55f, .25f, -.56f, .25f, -.24f)
+                path.cubicTo(.25f, -.04f, 0f, -.06f, 0f, .13f)
+                c.drawPath(path, paint)
                 paint.style = Paint.Style.FILL
-                val old = paint.textSize; val align = paint.textAlign
-                paint.textAlign = Paint.Align.CENTER; paint.textSize = 1.3f; paint.isFakeBoldText = true
-                c.drawText("?", 0f, 0.45f, paint)
-                paint.isFakeBoldText = false; paint.textSize = old; paint.textAlign = align
+                c.drawCircle(0f, .44f, .09f, paint)
             }
             Icon.TRANSLATE -> {
-                // Two speech bubbles, one with an A and one with a second letter: "from one language to another".
                 paint.style = Paint.Style.STROKE
-                rect.set(-0.95f, -0.85f, 0.25f, 0.25f); c.drawRoundRect(rect, 0.15f, 0.15f, paint)
-                rect.set(-0.25f, -0.25f, 0.95f, 0.85f); c.drawRoundRect(rect, 0.15f, 0.15f, paint)
+                paint.strokeWidth = .13f
+                c.drawLine(-.9f, -.58f, .26f, -.58f, paint)
+                c.drawLine(-.32f, -.85f, -.32f, -.58f, paint)
+                path.reset(); path.moveTo(.05f, -.58f); path.quadTo(-.08f, .07f, -.83f, .49f)
+                path.moveTo(-.65f, -.29f); path.quadTo(-.48f, .07f, -.14f, .25f)
+                path.moveTo(.02f, .83f); path.lineTo(.46f, -.26f); path.lineTo(.9f, .83f)
+                path.moveTo(.18f, .46f); path.lineTo(.74f, .46f); c.drawPath(path, paint)
+            }
+            Icon.UNDO, Icon.REDO -> {
+                if (icon == Icon.REDO) c.scale(-1f, 1f)
+                paint.style = Paint.Style.STROKE
+                path.reset(); path.moveTo(-.32f, -.8f); path.lineTo(-.85f, -.29f); path.lineTo(-.32f, .22f)
+                path.moveTo(-.8f, -.29f); path.lineTo(.32f, -.29f)
+                path.cubicTo(1f, -.29f, 1f, .74f, .32f, .74f); path.lineTo(-.1f, .74f)
+                c.drawPath(path, paint)
+            }
+            Icon.SELECT_ALL -> {
+                paint.style = Paint.Style.STROKE
+                c.drawRect(-.36f, -.36f, .36f, .36f, paint)
+                repeat(4) {
+                    c.drawLine(-.84f, -.57f, -.84f, -.84f, paint)
+                    c.drawLine(-.84f, -.84f, -.57f, -.84f, paint)
+                    c.drawLine(-.09f, -.84f, .09f, -.84f, paint)
+                    c.rotate(90f)
+                }
+            }
+            Icon.CUT -> {
+                paint.style = Paint.Style.STROKE
+                for (sign in intArrayOf(-1, 1)) {
+                    c.drawCircle(sign * .47f, .56f, .28f, paint)
+                    c.drawLine(sign * .29f, .34f, -sign * .72f, -.84f, paint)
+                }
+            }
+            Icon.PASTE -> {
+                paint.style = Paint.Style.STROKE
+                rect.set(-.69f, -.72f, .69f, .88f)
+                c.drawRoundRect(rect, .16f, .16f, paint)
                 paint.style = Paint.Style.FILL
-                val old = paint.textSize; val align = paint.textAlign
-                paint.textAlign = Paint.Align.CENTER; paint.textSize = 0.8f; paint.isFakeBoldText = true
-                c.drawText("A", -0.35f, -0.05f, paint); c.drawText("B", 0.35f, 0.65f, paint)
-                paint.isFakeBoldText = false; paint.textSize = old; paint.textAlign = align
+                rect.set(-.34f, -.92f, .34f, -.5f)
+                c.drawRoundRect(rect, .1f, .1f, paint)
+                c.drawLine(0f, -.18f, 0f, .49f, paint)
+                c.drawLine(-.29f, .22f, 0f, .51f, paint); c.drawLine(.29f, .22f, 0f, .51f, paint)
             }
             Icon.COPY -> {
                 paint.style = Paint.Style.STROKE

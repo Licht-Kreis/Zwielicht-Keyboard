@@ -35,13 +35,18 @@ class ActionRow(context: Context) : HorizontalScrollView(context) {
         isFillViewport = true
         overScrollMode = View.OVER_SCROLL_NEVER
         addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        for ((id, label) in listOf(
-            "undo" to R.string.ed_undo, "redo" to R.string.ed_redo, "selectAll" to R.string.action_row_select,
-            "cut" to R.string.ed_cut, "copy" to R.string.ed_copy, "paste" to R.string.ed_paste, "edit" to R.string.st_edit,
+        for ((id, icon, label) in listOf(
+            Triple("undo", Icon.UNDO, R.string.ed_undo),
+            Triple("redo", Icon.REDO, R.string.ed_redo),
+            Triple("selectAll", Icon.SELECT_ALL, R.string.ed_select_all),
+            Triple("cut", Icon.CUT, R.string.ed_cut),
+            Triple("copy", Icon.COPY, R.string.ed_copy),
+            Triple("paste", Icon.PASTE, R.string.ed_paste),
+            Triple("edit", Icon.EDIT, R.string.st_edit)
         )) {
-            val title = context.getString(label)
-            val b = IconButton(context, null, title)
-            b.contentDescription = if (id == "selectAll") context.getString(R.string.ed_select_all) else title
+            val b = IconButton(context, icon)
+            b.contentDescription = context.getString(label)
+            b.tooltipText = b.contentDescription
             val fire: () -> Unit = { onAction?.invoke(id) }
             b.onClick = fire
             b.setOnClickListener { fire() }
@@ -165,7 +170,7 @@ class ActionRow(context: Context) : HorizontalScrollView(context) {
     private fun dp(value: Float) = value * resources.displayMetrics.density
 
     private companion object {
-        const val MIN_BUTTON_WIDTH_DP = 56f
-        const val MAX_BUTTON_WIDTH_DP = 80f
+        const val MIN_BUTTON_WIDTH_DP = 48f
+        const val MAX_BUTTON_WIDTH_DP = 64f
     }
 }

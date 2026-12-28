@@ -11,6 +11,8 @@ import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
 import com.metrowin.keyboard.Prefs
 
+enum class SpeechStage { WAITING, SPEAKING, PROCESSING }
+
 /**
  * Dictation with the speech recogniser of the phone. With "offline only" on, it asks for on-device recognition, so the sound does
  * not leave the phone (if the phone has the language downloaded). In continuous mode it keeps listening until stopped.
@@ -18,6 +20,7 @@ import com.metrowin.keyboard.Prefs
 class VoiceInput(private val context: Context, private val prefs: Prefs, private val callbacks: Callbacks) {
     interface Callbacks {
         fun onListening(on: Boolean)
+        fun onStage(stage: SpeechStage) {}
         fun onPartial(text: String)
         fun onResult(text: String)
         fun onNeedPermission()
@@ -48,13 +51,17 @@ class VoiceInput(private val context: Context, private val prefs: Prefs, private
     fun stop() {
         if (!active) return
         active = false
-        recognizer?.runCatching { stopListening(); destroy() }
+        val old = recognizer
         recognizer = null
+        old?.runCatching { cancel() }
+        old?.runCatching { destroy() }
         callbacks.onListening(false)
     }
 
     private fun listen() {
-        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it; it.setRecognitionListener(listener) }
+        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
+        callbacks.onStage(SpeechStage.WAITING)
+        r.setRecognitionListener(listener(r))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
@@ -70,25 +77,38 @@ class VoiceInput(private val context: Context, private val prefs: Prefs, private
 
     private companion object { const val SILENCE_MS = 4000L }
 
-    private val listener = object : RecognitionListener {
+    // A destroyed service can still deliver queued callbacks. Only its own session
+    // may update the UI, commit text or restart continuous recognition.
+    private fun listener(owner: SpeechRecognizer) = object : RecognitionListener {
+        private val current get() = active && recognizer === owner
+        private var ended = false
         override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) { if (active) callbacks.onLevel(rmsdB) }
+        override fun onBeginningOfSpeech() { if (current) callbacks.onStage(SpeechStage.SPEAKING) }
+        override fun onRmsChanged(rmsdB: Float) { if (current && !ended) callbacks.onLevel(rmsdB) }
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
+        override fun onEndOfSpeech() {
+            ended = true
+            if (current) callbacks.onStage(SpeechStage.PROCESSING)
+        }
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onPartialResults(partialResults: Bundle?) {
-            partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { callbacks.onPartial(it) }
+            if (!current) return
+            val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (text.isNullOrBlank()) return
+            if (!ended) callbacks.onStage(SpeechStage.SPEAKING)
+            callbacks.onPartial(text)
         }
 
         override fun onResults(results: Bundle?) {
+            if (!current) return
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             if (!text.isNullOrBlank()) callbacks.onResult(text)
-            if (active && prefs.voiceContinuous) listen() else stop()
+            if (current) { if (prefs.voiceContinuous) listen() else stop() }
         }
 
         override fun onError(error: Int) {
+            if (!current) return
             // Silence is not a failure in continuous mode: just listen again.
             val quiet = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             if (active && prefs.voiceContinuous && quiet) { listen(); return }

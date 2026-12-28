@@ -95,14 +95,16 @@ android {
         }
     }
 
-    // The Archive build can coexist with an older preview signed by a different debug key.
-    val previewInstall = providers.gradleProperty("previewInstall").orNull
-    if (previewInstall == "true" || previewInstall == "archive") {
-        val archivePreview = previewInstall == "archive"
-        buildTypes.getByName("debug").applicationIdSuffix = if (archivePreview) ".preview.archive" else ".preview"
-        sourceSets.getByName("debug").res.directories.add(
-            if (archivePreview) "src/archivePreview/res" else "src/preview/res"
-        )
+    // Test previews alongside a stable install, with separate IME settings and learned words.
+    val preview = when (providers.gradleProperty("previewInstall").orNull) {
+        "true" -> ".preview" to "preview"
+        "archive" -> ".preview.archive" to "archivePreview"
+        "polish" -> ".preview.polish" to "polishPreview"
+        else -> null
+    }
+    if (preview != null) {
+        buildTypes.getByName("debug").applicationIdSuffix = preview.first
+        sourceSets.getByName("debug").res.directories.add("src/${preview.second}/res")
     }
 
     buildTypes {

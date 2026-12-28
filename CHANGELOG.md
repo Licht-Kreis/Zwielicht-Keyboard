@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Keyboard polish
+
+- Choose individual Turnstile or Random slide. Old whole-keyboard preferences carry over to their individual equivalents. A tap, resize or window change settles unfinished motion.
+- Tap the language code beside the symbols key to cycle layouts, or hold to choose by name. The SpaceTask globe also opens the list. The cursor dot moves one key inward on either side.
+- SpaceTask has new GIF, translation and help symbols. Clipboard and Edit now link to each other. The optional editing row uses icons and starts off. The previous automatic setting resets to off on upgrade. Always-on stays enabled.
+- Dictation separates waiting, speech and processing. Select a language in the keyboard without changing the typing layout. A four-dot microphone indicator becomes a level meter. Fluent draws a smooth waveform and Metro shows square bars across the available space.
+- Built-in backgrounds adapt to tall windows. Fluent reuses one bounded ribbon texture. Both scenes update less often and stay off by default behind the keys.
+
 ### Archive backgrounds and settings
 
 - Choose None, Static or Animated separately for the keyboard and the settings app. Keys start plain. Settings open with the theme’s animated background. Profiles and backups retain both choices.

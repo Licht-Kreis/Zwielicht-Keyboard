@@ -38,16 +38,6 @@ class KeyEffectTimingTest {
         }
     }
 
-    @Test fun wholeSlideDeceleratesToRestWithoutOvershoot() {
-        val offsets = (0L..280L).map { Timing.panelSlide(it, 280) }
-        assertTrue(offsets.first() in .8f..0.99f)
-        val steps = offsets.zipWithNext { a, b -> a - b }
-        assertTrue(steps.all { it >= 0f })
-        assertTrue(steps.first() > steps.last())
-        assertEquals(0f, offsets.last(), 0f)
-        assertEquals(0f, Timing.panelSlide(0, 0), 0f)
-    }
-
     @Test fun afterglowFadesFromReleaseAndWaveRepeats() {
         assertEquals(1f, Timing.fade(0, 420), 0f)
         assertEquals(.5f, Timing.fade(210, 420), 0.001f)

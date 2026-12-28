@@ -1,5 +1,6 @@
 package com.metrowin.keyboard.ui
 
+import com.metrowin.keyboard.voice.SpeechStage
 import android.animation.Animator
 import com.metrowin.keyboard.R
 import android.animation.AnimatorListenerAdapter
@@ -86,8 +87,20 @@ class SuggestionBar(context: Context) : View(context) {
     private var micButton = false             // the microphone always there at the far left
     private var status: String? = null
     private var voiceActive = false
-    private var voiceLabel = "Listening"
+    private var voiceLabel = context.getString(R.string.voice_waiting)
+    private var voiceLanguage = ""
+    private var canChangeLanguage = false
+    internal val speechStage get() = stage
+    private var stage = SpeechStage.WAITING
+    private val voicePath = android.graphics.Path()
+    private val trace = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private var voicePhase = 0f
+    private var languageAction = View.NO_ID
+    private var stopAction = View.NO_ID
     private var voiceAnim: ValueAnimator? = null
     private val levels = FloatArray(LEVELS)      // what the microphone heard, newest last
     private var quick: Tool? = Tool.CLIPBOARD
@@ -165,7 +178,12 @@ class SuggestionBar(context: Context) : View(context) {
     // The tool the quick button already offers is not repeated in the toolbox, nor the microphone when it has its own place.
     private val tools get() = Tool.entries.filter { it != quick && !(micButton && it == Tool.MIC) }
 
-    fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
+    fun setColors(c: KeyboardColors) {
+        if (colors == c) return
+        colors = c
+        if (c.highContrast) stopVoiceAnim() else if (voiceActive) startVoiceAnim()
+        invalidate()
+    }
 
     /**
      * The three suggestions of the bar (the one in the middle is the word the keyboard is going to use) and, after them, [extra] ones that
@@ -417,7 +435,7 @@ class SuggestionBar(context: Context) : View(context) {
     private fun clearCompassDescription() {
         if (descriptionPending) removeCallbacks(publishDescription)
         descriptionPending = false
-        contentDescription = null
+        contentDescription = if (voiceActive) "$voiceLabel · $voiceLanguage" else null
     }
 
     private fun updateCompassDescription() {
@@ -436,16 +454,64 @@ class SuggestionBar(context: Context) : View(context) {
     internal fun cursorCompassTransitionForTest() = compassTransition
     internal fun cursorCompassNeedleAngleForTest() = compass.heading
 
-    /** Dictation is on: the microphone goes to the left in colour, "Listening…" and the waveform take the middle. */
+    /** Dictation replaces suggestions while leaving the microphone and quick tool in place. */
     fun setVoiceActive(on: Boolean) {
         if (voiceActive == on) return
         voiceActive = on
-        if (on) { toolsOpen = false; levels.fill(0f); startVoiceAnim() } else stopVoiceAnim()
+        setSpeechStage(SpeechStage.WAITING)
+        updateSpeechActions()
+        if (on) {
+            toolsOpen = false
+            if (collapsed) collapse(false)
+            levels.fill(0f)
+            startVoiceAnim()
+        } else stopVoiceAnim()
         invalidate()
     }
 
-    /** The word before the dots ("Listening"); the bar animates the dots itself. */
-    fun setVoiceLabel(text: String) { voiceLabel = text; invalidate() }
+    fun setVoiceLanguage(code: String, selectable: Boolean) {
+        voiceLanguage = code
+        canChangeLanguage = selectable
+        if (voiceActive) updateSpeechActions()
+        invalidate()
+    }
+
+    private fun updateSpeechActions() {
+        if (languageAction != View.NO_ID) androidx.core.view.ViewCompat.removeAccessibilityAction(this, languageAction)
+        if (stopAction != View.NO_ID) androidx.core.view.ViewCompat.removeAccessibilityAction(this, stopAction)
+        languageAction = View.NO_ID
+        stopAction = View.NO_ID
+        if (!cursorCompassActive) contentDescription = if (voiceActive) "$voiceLabel · $voiceLanguage" else null
+        if (!voiceActive) return
+        stopAction = androidx.core.view.ViewCompat.addAccessibilityAction(this, context.getString(R.string.voice_stop_action)) { _, _ ->
+            listener?.onTool(Tool.MIC)
+            true
+        }
+        if (canChangeLanguage) {
+            languageAction = androidx.core.view.ViewCompat.addAccessibilityAction(this, context.getString(R.string.dictation_language)) { _, _ ->
+                listener?.onStatusTap()
+                true
+            }
+        }
+    }
+
+    fun setSpeechStage(next: SpeechStage) {
+        if (stage == next) return
+        stage = next
+        if (next == SpeechStage.WAITING) levels.fill(0f)
+        voiceLabel = context.getString(when (stage) {
+            SpeechStage.WAITING -> R.string.voice_waiting
+            SpeechStage.SPEAKING -> R.string.voice_listening_word
+            SpeechStage.PROCESSING -> R.string.voice_finishing
+        })
+        if (voiceActive && !cursorCompassActive) contentDescription = "$voiceLabel · $voiceLanguage"
+        invalidate()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && voiceActive) startVoiceAnim() else stopVoiceAnim()
+    }
 
     /** What the microphone hears, as the recogniser reports it (dB, about -2 for silence to 10 for a loud voice). */
     fun setVoiceLevel(db: Float) {
@@ -455,7 +521,7 @@ class SuggestionBar(context: Context) : View(context) {
     }
 
     private fun startVoiceAnim() {
-        if (voiceAnim != null || !isAttachedToWindow) return
+        if (voiceAnim != null || !isAttachedToWindow || windowVisibility != VISIBLE || !isShown || colors?.highContrast == true || !ValueAnimator.areAnimatorsEnabled()) return
         voiceAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1300; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
             addUpdateListener { voicePhase = it.animatedValue as Float; invalidate() }
@@ -779,9 +845,11 @@ class SuggestionBar(context: Context) : View(context) {
         }
         val bw = buttonWidth()
         if (micShown()) {
+            toolSurface(canvas, c, 0f, bw, h)
             if (pressedIndex == MIC) highlight(canvas, c, 0f, bw)
             icon.color = if (voiceActive) c.accentInk else c.text
-            Icons.draw(canvas, Icon.MIC, bw / 2f, h / 2f, h * 0.42f, icon)
+            if (voiceActive) drawMicState(canvas, bw / 2f, h / 2f, h, c)
+            else Icons.draw(canvas, Icon.MIC, bw / 2f, h / 2f, h * 0.42f, icon)
         }
         if (menuShown()) {
             val ml = menuLeft()
@@ -794,10 +862,7 @@ class SuggestionBar(context: Context) : View(context) {
         val q = quick
         if (q != null) {
             val qx = width - bw
-            if (c.fluent) {
-                fill.color = c.key
-                canvas.drawRoundRect(qx+dp(3f), dp(5f), width-dp(4f), h-dp(5f), dp(8f), dp(8f), fill)
-            }
+            toolSurface(canvas, c, qx, bw, h)
             if (pressedIndex == QUICK) highlight(canvas, c, qx, width.toFloat())
             icon.color = c.text
             Icons.draw(canvas, q.icon, qx + bw / 2f, h / 2f, h * 0.42f, icon)
@@ -916,40 +981,101 @@ class SuggestionBar(context: Context) : View(context) {
     }
 
     /** "Listening" with three dots that pulse one after the other, and the flat bars of what the microphone hears. */
+    private fun toolSurface(canvas: Canvas, c: KeyboardColors, x: Float, width: Float, h: Float) {
+        if (!c.fluent) return
+        fill.color = c.key
+        canvas.drawRoundRect(x + dp(4f), dp(5f), x + width - dp(4f), h - dp(5f), dp(8f), dp(8f), fill)
+    }
+
+    private fun drawMicState(canvas: Canvas, x: Float, y: Float, h: Float, c: KeyboardColors) {
+        val r = h * .041f
+        fill.color = c.accentInk
+        for (i in 0..3) {
+            val cx = x + (i - 1.5f) * h * .128f
+            val pulse = if (voiceAnim == null) 0f else sin((voicePhase - .14f * i) * 2 * PI).toFloat()
+            if (stage == SpeechStage.SPEAKING) {
+                val level = levels[LEVELS - 4 + i]
+                val dy = h * (.09f + .11f * level + .035f * pulse)
+                val corner = if (c.fluent) r else 0f
+                canvas.drawRoundRect(cx - r, y - dy, cx + r, y + dy, corner, corner, fill)
+            } else {
+                val cy = if (stage == SpeechStage.WAITING) y + h * .076f * pulse else y
+                canvas.drawCircle(cx, cy, r, fill)
+            }
+        }
+    }
+
     private fun drawVoice(canvas: Canvas, c: KeyboardColors, x0: Float, w: Float) {
         val h = height.toFloat()
-        paint.color = c.text
+        if (w <= dp(16f)) return
+        val checkpoint = canvas.save()
+        canvas.clipRect(x0, 0f, x0 + w, h)
         style(false, false)
-        paint.textAlign = Paint.Align.LEFT
-        val m = paint.fontMetrics
-        val baseline = h / 2f - (m.ascent + m.descent) / 2f
-        val tx = x0 + PAD * 0.3f
-        val tw = paint.measureText(voiceLabel)
-        canvas.drawText(voiceLabel, tx, baseline, paint)
+        val mid = h * .5f
+        val chip = if (voiceLanguage.isEmpty()) 0f else minOf(dp(58f), w * .32f)
+        val compact = w - chip < dp(220f)
+        val start = x0 + dp(5f)
+        if (chip > 0) {
+            val radius = if (c.fluent) h * .34f else 0f
+            fill.color = if (c.fluent) c.special else c.key
+            canvas.drawRoundRect(start, h * .16f, start + chip, h * .84f, radius, radius, fill)
+            paint.textAlign = Paint.Align.CENTER
+            paint.color = c.accentInk
+            paint.textSize = minOf(dp(14f), chip / (voiceLanguage.length + 1.5f))
+            val cx = start + chip * .5f
+            canvas.drawText(voiceLanguage, cx - if (canChangeLanguage) dp(6f) else 0f,
+                mid - (paint.ascent() + paint.descent()) / 2f, paint)
+            if (canChangeLanguage) {
+                canvas.save()
+                canvas.rotate(90f, start + chip - dp(11f), mid)
+                Icons.draw(canvas, Icon.CHEVRON_RIGHT, start + chip - dp(11f), mid, dp(11f), paint)
+                canvas.restore()
+            }
+        }
+        val tx = start + chip + dp(8f)
+        val right = x0 + w - dp(7f)
+        val space = right - tx
+        if (space > dp(30f)) {
+            paint.textSize = minOf(h * (if (compact) .29f else .33f), dp(16f))
+            paint.textAlign = Paint.Align.LEFT
+            paint.color = c.text
+            val labelRoom = space * if (compact) 1f else .67f
+            if (paint.measureText(voiceLabel) > labelRoom) paint.textSize *= labelRoom / paint.measureText(voiceLabel)
+            val ty = if (compact) h * .33f else mid
+            canvas.drawText(voiceLabel, tx, ty - (paint.ascent() + paint.descent()) / 2f, paint)
+            val left = if (compact) tx else tx + paint.measureText(voiceLabel) + dp(14f)
+            drawWave(canvas, c, left, right, if (compact) h * .73f else mid, if (compact) h * .17f else h * .33f)
+        }
         paint.textAlign = Paint.Align.CENTER
-        val r = h * 0.032f
-        val dotsX = tx + tw + r * 3f
-        for (i in 0 until 3) {
-            val t = ((voicePhase - i * 0.18f) % 1f + 1f) % 1f
-            val a = 0.25f + 0.75f * (0.5f + 0.5f * sin(2.0 * PI * t).toFloat())
-            fill.color = ColorMath.withAlpha(c.text, (a * 255f).toInt())
-            canvas.drawCircle(dotsX + i * r * 4f, baseline - r, r, fill)
+        canvas.restoreToCount(checkpoint)
+    }
+
+    private fun drawWave(canvas: Canvas, c: KeyboardColors, left: Float, right: Float, cy: Float, amplitude: Float) {
+        val span = right - left
+        if (span < dp(8f)) return
+        val count = (span / dp(if (c.fluent) 2f else 5f)).toInt().coerceIn(4, 480)
+        trace.color = c.accentInk
+        trace.strokeWidth = dp(1.7f)
+        fill.color = c.accentInk
+        voicePath.rewind()
+        for (i in 0..count) {
+            val t = i.toFloat() / count
+            val pos = t * (LEVELS - 1)
+            val j = pos.toInt()
+            val sample = levels[j] + (levels[minOf(j + 1, LEVELS - 1)] - levels[j]) * (pos - j)
+            val strength = if (stage == SpeechStage.SPEAKING && sample > HEARD) sample else 0f
+            val x = left + t * span
+            if (c.fluent) {
+                val taper = sin(PI * t).toFloat()
+                val carrier = sin((t * span / dp(36f) - voicePhase * 2) * 2 * PI).toFloat()
+                val y = cy + amplitude * strength * carrier * taper
+                if (i == 0) voicePath.moveTo(x, y) else voicePath.lineTo(x, y)
+            } else {
+                val dy = dp(1f) + strength * amplitude
+                canvas.drawRect(x - dp(1f), cy - dy, x + dp(1f), cy + dy, fill)
+            }
         }
-        // The waveform in the room that is left, centred in it: square-ended bars, a square dot where there is silence.
-        val left = dotsX + 2 * r * 4f + r * 3f + PAD * 0.5f
-        val right = x0 + w - PAD * 0.5f
-        val bar = h * 0.06f; val step = bar * 2f
-        val n = minOf(LEVELS, ((right - left) / step).toInt())
-        if (n < 4) return
-        val start = (left + right) / 2f - n * step / 2f + (step - bar) / 2f
-        for (i in 0 until n) {
-            val v = levels[LEVELS - n + i]
-            val heard = if (v > HEARD) v else 0f
-            val bh = bar + heard * h * 0.62f
-            val older = 0.4f + 0.6f * (i + 1) / n
-            fill.color = ColorMath.withAlpha(c.accent, ((if (heard > 0f) 1f else 0.5f) * older * 255f).toInt())
-            canvas.drawRect(start + i * step, h / 2f - bh / 2f, start + i * step + bar, h / 2f + bh / 2f, fill)
-        }
+        if (c.fluent) canvas.drawPath(voicePath, trace)
     }
 
     private fun shown(s: Slot) = when { s.undo -> "↶ ${s.text}"; s.otp -> "🔑 ${s.text}"; s.translated -> "→ ${s.text}"; s.literal -> "“${s.text}”"; s.phrase -> s.text + " …"; else -> s.text }
@@ -1059,7 +1185,7 @@ class SuggestionBar(context: Context) : View(context) {
                 tracker?.addMovement(e)
                 val dy = e.y - downY
                 // A slide down folds the bar to a thin handle, a slide up brings it back.
-                if (!dragging && abs(dy) > slop * 3 && abs(dy) > abs(e.x - downX)) {
+                if (!voiceActive && !dragging && abs(dy) > slop * 3 && abs(dy) > abs(e.x - downX)) {
                     removeCallbacks(hold); pressedIndex = NONE; dragging = true
                     collapse(dy > 0); return true
                 }

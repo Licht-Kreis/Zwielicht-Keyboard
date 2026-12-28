@@ -56,7 +56,7 @@ internal class ArchiveBackdrop(
         val host = callback as? View ?: return
         if (moves && !pending && host.isAttachedToWindow && host.isShown && host.getLocalVisibleRect(visible)) {
             pending = true
-            scheduleSelf(tick, now + 33L)
+            scheduleSelf(tick, now + if (keys != null) 66L else 50L)
         }
     }
 
@@ -119,22 +119,14 @@ private class Panorama(private val w: Float, private val h: Float, private val d
     }
     private val fills = arrayOf(gradient(0x3d016da7, 0x2e0db9ee), gradient(0x1f0063d4, 0x5500b2bf),
         gradient(0x92010a1b.toInt(), 0x22041426, true))
-    private val durations = intArrayOf(16, 22, 12)
-
     override fun draw(canvas: Canvas, time: Long, ease: PathInterpolator) {
         canvas.drawRect(0f, 0f, w, h, ground)
-        canvas.translate(w/2, h/2)
-        canvas.skew(-.44522868f, 0f)
+        // The updated archive moves all planes together in a 16-second panorama.
+        val t = phase(time, 16, ease)
+        canvas.translate(w * (.46f + .08f * t), h / 2)
+        canvas.skew(-.44522868f * minOf(1f, w / h), 0f)
         canvas.translate(-pw/2, -ph/2)
         canvas.drawRect(.55f*pw, 0f, .78f*pw, ph, band)
-        for (i in planes.indices) {
-            val t = phase(time, durations[i], ease, i == 1)
-            val save = canvas.save()
-            canvas.translate((-.08f + .17f*t)*pw, 0f)
-            val scale = 1.02f + .18f*t
-            canvas.scale(scale, scale, pw/2, ph/2)
-            canvas.drawPath(planes[i], fills[i])
-            canvas.restoreToCount(save)
-        }
+        for (i in planes.indices) canvas.drawPath(planes[i], fills[i])
     }
 }

@@ -192,7 +192,7 @@ object KeyboardBuilder {
         val emoji = if (showEmoji) Key(KeyType.EMOJI, "☺", 1f, special = true) else null
         val globe = if (multiLanguage) Key(KeyType.LANGUAGE, "", 1f, special = true) else null
         add(Key(toggleType, toggleLabel, 1.5f, special = true))
-        if (!swap) { emoji?.let { add(it) }; globe?.let { add(it) } }
+        if (!swap) { globe?.let { add(it) }; emoji?.let { add(it) } }
         add(first)
         // The space bar takes the room of the keys that are not there.
         val space = 4.2f - (if (multiLanguage) 1f else 0f) + (if (showEmoji) 0f else 1f) - (if (ending != null) 1.2f else 0f)

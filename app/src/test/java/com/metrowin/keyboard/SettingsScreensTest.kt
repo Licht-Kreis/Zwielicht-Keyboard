@@ -22,7 +22,7 @@ class SettingsScreensTest {
         "Languages", "Appearance", "Size", "Typing", "Suggestions", "Japanese", "Feedback", "Clipboard", "Gif", "Translate", "Voice", "Backup", "Update", "About", "Projects", "Profiles", "Apps", "Words", "Stats", "Search",
     ).map { "com.metrowin.keyboard.settings.${it}Fragment" }
 
-    @Test fun slideSharesTheKeyDurationAndPreviousStylesRemainSelectable() {
+    @Test fun onlyIndividualStylesAreOfferedAndLegacyPreferencesMigrate() {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<KeyboardApp>()
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         val screen = com.metrowin.keyboard.settings.AppearanceFragment()
@@ -31,14 +31,19 @@ class SettingsScreensTest {
         val duration = screen.findPreference<Preference>(K.TILE_DURATION)!!
         screen.findPreference<androidx.preference.SwitchPreferenceCompat>(K.TURNSTILE)!!.isChecked = true
         for ((value, expected) in listOf(
-            "whole" to KeyEntrance.WHOLE, "slide" to KeyEntrance.SLIDE,
-            "whole_slide" to KeyEntrance.WHOLE_SLIDE, "tiles" to KeyEntrance.TILES
+            "slide" to KeyEntrance.SLIDE, "tiles" to KeyEntrance.TILES
         )) {
             assertTrue(style.findIndexOfValue(value) >= 0)
             assertTrue(style.callChangeListener(value))
             style.value = value
             assertEquals(expected, app.prefs.keyEntrance)
-            assertEquals(expected != KeyEntrance.WHOLE, duration.isVisible)
+            assertTrue(duration.isVisible)
+        }
+        assertEquals(listOf("tiles", "slide"), style.entryValues.toList())
+        for ((old, next) in mapOf("whole" to "tiles", "whole_slide" to "slide")) {
+            app.prefs.sp.edit().putString(K.TILE_STYLE, old).apply()
+            app.prefs.migrateTheme()
+            assertEquals(next, app.prefs.sp.getString(K.TILE_STYLE, null))
         }
     }
 

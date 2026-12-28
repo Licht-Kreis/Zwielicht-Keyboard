@@ -59,7 +59,7 @@ interface KeyboardListener {
     /** The finger slid left over backspace: delete [words] words back; -1 means up to the start of the line. */
     fun onBackspaceSlide(words: Int) {}
 
-    /** The globe key was held: offer the choice of keyboards (and languages of other keyboards) of the phone. */
+    /** Hold to choose an enabled layout, or the system IME when there is only one layout. */
     fun onLanguageLongPress() {}
 
     /** Shift was held down: lock capitals. */
@@ -110,6 +110,7 @@ class KeyboardView(context: Context) : View(context) {
     private var shift = 0                        // 0 off, 1 next letter, 2 caps lock
     private var languageName = ""
     private var languageCode = ""
+    private var languageKeyLabel = ""
     private var languageOthers: List<SpaceLanguage> = emptyList()   // the other languages the suggestions come from
     private var spaceStats: SpaceStats? = null
     private var spaceSpeed = false
@@ -190,11 +191,12 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     internal fun startTiles(duration: Long, style: KeyEntrance = KeyEntrance.TILES) {
-        if ((style == KeyEntrance.TILES || style == KeyEntrance.SLIDE) && !contrast && pointers.isEmpty() && !stickEngaged) {
+        if (!contrast && pointers.isEmpty() && !stickEngaged) {
             keyEffects.startEntrance(duration, style)
         }
     }
 
+    internal val entranceActive get() = keyEffects.turning
     internal fun stopTiles() = keyEffects.stopTurn()
     internal fun clearEffects() = keyEffects.clear()
 
@@ -269,6 +271,10 @@ class KeyboardView(context: Context) : View(context) {
             }
             val k = page?.keys?.getOrNull(id) ?: return
             node.contentDescription = spoken(k)
+            if (k.type == KeyType.LANGUAGE) {
+                node.isLongClickable = true
+                node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+            }
             val left = k.left.toInt()
             val top = k.top.toInt()
             setBoundsInScreenFromBoundsInParent(node, android.graphics.Rect(
@@ -279,8 +285,12 @@ class KeyboardView(context: Context) : View(context) {
         override fun onPerformActionForVirtualView(id: Int, action: Int, args: android.os.Bundle?): Boolean {
             stopTiles()
             if (id == stickNode) return performStickAction(action)
-            if (action != androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK) return false
             val k = page?.keys?.getOrNull(id) ?: return false
+            if (k.type == KeyType.LANGUAGE && action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK) {
+                listener?.onLanguageLongPress()
+                return true
+            }
+            if (action != androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK) return false
             listener?.onPress(k)
             if (k.type == KeyType.CHAR) listener?.onText(k, if (shift != 0) k.label.uppercase() else k.label) else listener?.onFunction(k, false)
             return true
@@ -295,7 +305,7 @@ class KeyboardView(context: Context) : View(context) {
         KeyType.SYMBOLS -> context.getString(com.metrowin.keyboard.R.string.acc_symbols)
         KeyType.SYMBOLS_PAGE -> context.getString(com.metrowin.keyboard.R.string.acc_symbols_page, k.label)
         KeyType.EMOJI -> context.getString(com.metrowin.keyboard.R.string.acc_emoji)
-        KeyType.LANGUAGE -> context.getString(com.metrowin.keyboard.R.string.acc_language)
+        KeyType.LANGUAGE -> context.getString(com.metrowin.keyboard.R.string.acc_language) + " · " + languageName
         KeyType.CHAR -> k.label
     }
 
@@ -320,8 +330,9 @@ class KeyboardView(context: Context) : View(context) {
      * What the space bar says about the language: [name] (and its short [code]) of the keys, and [others], the languages that the
      * suggestions also come from, written after it as "English / Español" when there is room.
      */
-    fun setLanguageName(name: String, others: List<SpaceLanguage> = emptyList(), code: String = "") {
-        if (languageName == name && languageOthers == others && languageCode == code) return
+    fun setLanguageName(name: String, others: List<SpaceLanguage> = emptyList(), code: String = "", keyLabel: String = "") {
+        if (languageName == name && languageOthers == others && languageCode == code && languageKeyLabel == keyLabel) return
+        languageKeyLabel = keyLabel
         languageName = name; languageOthers = others; languageCode = code
         invalidate()
     }
@@ -455,7 +466,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun taskCentreY() = (spaceTop() - taskItemSize() * 0.85f).coerceAtLeast(taskItemSize() * 0.75f)
 
     private fun globeIndex() = taskItems.indexOfFirst { it.id == "language" }
-    private fun languagesOffered() = taskLanguages.size > 1 && globeIndex() >= 0
+    private fun languagesOffered() = taskLanguages.size > 1 && taskLanguages.size * dp(44f) <= width - dp(8f) && globeIndex() >= 0
 
     // The languages: a row of buttons above the icons, centred on the globe (kept inside the screen), one for each language in use.
     private fun langChipH() = dp(34f)
@@ -629,7 +640,10 @@ class KeyboardView(context: Context) : View(context) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), h)
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutKeys() }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (oldw > 0 && oldh > 0) stopTiles()
+        layoutKeys()
+    }
 
     private fun layoutKeys() {
         placeKeys()
@@ -808,7 +822,8 @@ class KeyboardView(context: Context) : View(context) {
             KeyType.BACKSPACE -> Icons.draw(canvas, Icon.BACKSPACE, cx, cy, iconSize, iconPaint)
             KeyType.ENTER -> if (enterLabel != null) drawLabel(canvas, enterLabel!!, cx, cy, k.height * 0.30f, fg, true) else Icons.draw(canvas, enterIcon, cx, cy, iconSize, iconPaint)
             KeyType.EMOJI -> Icons.draw(canvas, Icon.EMOJI, cx, cy, iconSize, iconPaint)
-            KeyType.LANGUAGE -> Icons.draw(canvas, Icon.GLOBE, cx, cy, iconSize, iconPaint)
+            KeyType.LANGUAGE -> if (languageKeyLabel.isEmpty()) Icons.draw(canvas, Icon.GLOBE, cx, cy, iconSize, iconPaint)
+                else drawLabel(canvas, languageKeyLabel, cx, cy, minOf(k.height * .28f, k.width * .36f / textScale), fg, true)
             KeyType.SPACE -> drawSpace(canvas, k, c, pressed)
             KeyType.SYMBOLS, KeyType.SYMBOLS_PAGE -> drawLabel(canvas, k.label, cx, cy, k.height * 0.30f, fg, false)
             KeyType.CHAR -> {
@@ -1258,6 +1273,7 @@ class KeyboardView(context: Context) : View(context) {
     // backdrop while covered and explicitly invalidate it when the keys come back.
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
+        if (!isVisible) clearEffects() else invalidate()
         backdrop?.setVisible(isVisible, false)
     }
 

@@ -109,7 +109,7 @@ object StickGeometry {
 
     /**
      * The place of the stick for the page [rows], at the left or the right: on the line between the last row of keys and the one above,
-     * in the middle of the gap between the first two keys of both rows (the last two, on the right). Null for a page that has no such
+     * one key inward from the outside modifier on the letter row. Null for a page that has no such
      * corner: no full-width text-keyboard space bar, or fewer than three rows (such as a number or phone pad).
      */
     fun anchor(rows: List<List<Key>>, right: Boolean): Pair<Float, Float>? {
@@ -122,9 +122,11 @@ object StickGeometry {
         // Number/phone pads have a narrow, weight-1 space key. A text keyboard has a
         // substantially wider space bar; summing also handles split space-bar halves.
         if (spaceWeight < 2.0 || bottom.size < 3 || above.size < 3) return null
-        fun gapX(row: List<Key>): Float =
-            if (right) (row[row.size - 2].right + row[row.size - 1].left) / 2f else (row[0].right + row[1].left) / 2f
-        val x = (gapX(above) + gapX(bottom)) / 2f
+        // At the Z/X seam on QWERTY. Mirror the actual letter geometry for split
+        // and asymmetric rows instead of pulling the knob toward a wide space bar.
+        val gap = if (above.size < 5) 1 else 2
+        val index = if (right) above.size - gap else gap
+        val x = (above[index - 1].right + above[index].left) / 2f
         val y = (above.maxOf { it.bottom } + bottom.minOf { it.top }) / 2f
         return x to y
     }
