@@ -8,7 +8,6 @@ import android.view.View
 import android.view.animation.PathInterpolator
 import com.metrowin.keyboard.theme.BackdropMode
 import com.metrowin.keyboard.theme.KeyboardColors
-import kotlin.math.abs
 
 /** The two ambient scenes at licht-kreis.github.io/archive/, in native Canvas coordinates.
  * No browser, network, sensors or perpetual animator. A frame requests its successor only
@@ -23,6 +22,7 @@ internal class ArchiveBackdrop(
     private val ease = PathInterpolator(.42f, 0f, .58f, 1f)
     private var scene: Scene? = null
     private val visible = Rect()
+    private var origin = -1L
     private var pending = false
     private val tick = Runnable {
         pending = false
@@ -34,7 +34,7 @@ internal class ArchiveBackdrop(
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
             if (palette.fluent) ArchiveLight(w, h, palette.dark, density, keys != null)
-            else Panorama(w, h, palette.dark)
+            else TilePanorama(w, h, palette.dark, density)
         }
     }
 
@@ -52,11 +52,14 @@ internal class ArchiveBackdrop(
         if (!isVisible || keys != null && keys.visibility != View.VISIBLE) return
         val moves = mode == BackdropMode.ANIMATED && ValueAnimator.areAnimatorsEnabled()
         val now = SystemClock.uptimeMillis()
-        drawAt(canvas, if (moves) now else STILL)
+        if (origin < 0 && moves) origin = now
+        val elapsed = if (moves) now - origin else STILL
+        drawAt(canvas, elapsed)
         val host = callback as? View ?: return
         if (moves && !pending && host.isAttachedToWindow && host.isShown && host.getLocalVisibleRect(visible)) {
             pending = true
-            scheduleSelf(tick, now + if (keys != null) 66L else 50L)
+            val gap = scene?.pauseMs(elapsed) ?: 0L
+            scheduleSelf(tick, now + maxOf(gap, if (keys != null) 50L else 33L))
         }
     }
 
@@ -75,58 +78,11 @@ internal class ArchiveBackdrop(
     override fun getOpacity() = PixelFormat.OPAQUE
 
     companion object {
-        const val STILL = 6200L
+        const val STILL = -1L
     }
 }
 
 internal interface Scene {
+    fun pauseMs(time: Long): Long = 0L
     fun draw(canvas: Canvas, time: Long, ease: PathInterpolator)
-}
-
-/** CSS ease-in-out, alternating direction on each pass. */
-internal fun phase(time: Long, seconds: Int, ease: PathInterpolator, reverse: Boolean = false): Float {
-    val duration = seconds * 1000L
-    val unit = 1f - abs((time % (duration * 2)) / duration.toFloat() - 1f)
-    return ease.getInterpolation(if (reverse) 1f - unit else unit)
-}
-
-private class Panorama(private val w: Float, private val h: Float, private val dark: Boolean) : Scene {
-    private val pw = w * 1.24f
-    private val ph = h * 1.24f
-    // CSS 120deg gradient, including the final stop outside the viewport.
-    private val span = .8660254f * w + .5f * h
-    private val ground = Paint().apply {
-        shader = LinearGradient(w/2 - .35f*span*.8660254f, h/2 - .35f*span*.5f,
-            w/2 + .85f*span*.8660254f, h/2 + .85f*span*.5f,
-            if (dark) intArrayOf(0xff041019.toInt(), 0xff063149.toInt(), 0xff01808e.toInt())
-            else intArrayOf(0xfff2f8fb.toInt(), 0xffd5ebf8.toInt(), 0xff90d9e6.toInt()),
-            floatArrayOf(0f, .475f, 1f), Shader.TileMode.CLAMP)
-    }
-    private val band = Paint().apply { color = if (dark) 0x0e36dbff else 0x140088bb }
-    private fun polygon(vararg p: Float) = Path().apply {
-        moveTo(p[0]*pw, p[1]*ph)
-        for (i in 2 until p.size step 2) lineTo(p[i]*pw, p[i+1]*ph)
-        close()
-    }
-    private val planes = arrayOf(
-        polygon(.23f,1f, .70f,0f, .84f,0f, .66f,1f),
-        polygon(.05f,0f, .35f,0f, 1f,.86f, 1f,1f, .85f,1f),
-        polygon(0f,.68f, .90f,.32f, .52f,1f, 0f,1f)
-    )
-    private fun gradient(a: Int, b: Int, up: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(0f, if (up) ph else 0f, if (up) 0f else pw, 0f, a, b, Shader.TileMode.CLAMP)
-        if (!dark) alpha = 94
-    }
-    private val fills = arrayOf(gradient(0x3d016da7, 0x2e0db9ee), gradient(0x1f0063d4, 0x5500b2bf),
-        gradient(0x92010a1b.toInt(), 0x22041426, true))
-    override fun draw(canvas: Canvas, time: Long, ease: PathInterpolator) {
-        canvas.drawRect(0f, 0f, w, h, ground)
-        // The updated archive moves all planes together in a 16-second panorama.
-        val t = phase(time, 16, ease)
-        canvas.translate(w * (.46f + .08f * t), h / 2)
-        canvas.skew(-.44522868f * minOf(1f, w / h), 0f)
-        canvas.translate(-pw/2, -ph/2)
-        canvas.drawRect(.55f*pw, 0f, .78f*pw, ph, band)
-        for (i in planes.indices) canvas.drawPath(planes[i], fills[i])
-    }
 }

@@ -2,91 +2,87 @@ package com.metrowin.keyboard.ui
 
 import android.graphics.*
 import android.view.animation.PathInterpolator
-import androidx.core.graphics.PathParser
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
+import kotlin.math.*
 
-/** The archive’s ribbon.svg, cropped to its 1600 × 500 view box. Bound the
- * artwork separately from the window so a tall cover screen keeps a shallow arc. */
+/** Three archive silk surfaces. Sample once per fold, then reuse for every band and contour. */
 internal class ArchiveLight(
-    private val w: Float, private val h: Float, private val dark: Boolean, density: Float, keyboard: Boolean
+    private val w: Float, private val h: Float, dark: Boolean, density: Float, keyboard: Boolean
 ) : Scene {
-    private val rw = 1.16f * w
-    private val rh = minOf(if (keyboard) .94f * h else .66f * h, .63f * w, 720f * density)
-    private val center = if (keyboard) .49f * h else .39f * h
     private val ground = Paint().apply {
         shader = RadialGradient(0f, 0f, sqrt(2f),
-            if (dark) intArrayOf(0xff272f49.toInt(), 0xff151925.toInt(), 0xff080a10.toInt())
-            else intArrayOf(0xffd4e0f8.toInt(), 0xffe6ecf8.toInt(), 0xfff6f7fc.toInt()),
-            floatArrayOf(0f, .32f, .75f), Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setScale(.7f*w, .66f*h); postTranslate(.7f*w, .34f*h) })
+            if (dark) intArrayOf(0xff252e52.toInt(), 0xff10172c.toInt(), 0xff080c19.toInt())
+            else intArrayOf(0xffccdafa.toInt(), 0xffe6edff.toInt(), 0xfff8f9ff.toInt()),
+            floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(.77f*w, .61f*h); postTranslate(.77f*w, .39f*h) })
         }
     }
-    // One filtered texture per size. Cap the backing allocation at 2.25 MiB,
-    // including on tablets. No shader masks, path tessellation or grain per frame.
-    private val ribbon by lazy(LazyThreadSafetyMode.NONE) { renderRibbon() }
-    private val ink = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        alpha = if (keyboard) 135 else if (w / density < 600) 175 else 215
+    private val colors = if (dark) intArrayOf(0x978fff, 0x76bdff, 0xffcf8e)
+        else intArrayOf(0x6356ce, 0x187dcd, 0xb07121)
+    private val span = if (w <= 740*density) 4.2 else 6.8
+    private val weight = density * if (keyboard) .76f else 1f
+    private val energy = if (keyboard) .43 else .57
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bands = floatArrayOf(1f,.58f,.31f,.12f,.035f)
+    private val lines = floatArrayOf(0f,.18f,.48f,.9f)
+    private val paths = Array(27) { Path() }
+    private val edge = FloatArray(97)
+    private val fold = FloatArray(97)
+    private var last = Long.MIN_VALUE
+
+    private fun smooth(v: Double): Double {
+        val f = v.coerceIn(0.0, 1.0)
+        return f*f*(3-2*f)
     }
-    private val dest = RectF()
+
+    private fun build(time: Long, open: Double) {
+        val t = time.coerceAtLeast(0) * .0004
+        for (k in 0..2) {
+            val crest = t*(.45+.08*k)+2.1*k
+            val motion = sin(.31*t+k)
+            val offset = .48*k+.55*sin(crest)
+            for (i in 0..96) {
+                val u = i/96.0
+                val x = u*span
+                val bend = .65*sin(.8*x-crest)+.36*motion
+                val y = .43+.04*k+.15*sin(x+offset+bend)+.04*sin(1.55*x-crest)+.03*cos(.77*x+t*.48)
+                val spread = if (open >= 1) 1.0 else smooth((open-u*.27-k*.04)/.65)
+                edge[i] = (h*(.49+(y-.49)*spread)).toFloat()
+                fold[i] = (h*spread*((.16+.017*k)*cos(.79*x+.67*crest+.9*k)+
+                    .067*sin(1.46*x-.4*t)+.04*motion)).toFloat()
+            }
+            for (j in 0..8) {
+                val path = paths[k*9+j]
+                path.rewind()
+                val ratio = if (j < 5) -.08f*bands[j] else lines[j-5]
+                path.moveTo(0f, edge[0]+fold[0]*ratio)
+                for (i in 1..96) path.lineTo(w*i/96, edge[i]+fold[i]*ratio)
+                if (j < 5) {
+                    for (i in 96 downTo 0) path.lineTo(w*i/96, edge[i]+fold[i]*bands[j])
+                    path.close()
+                }
+            }
+        }
+    }
 
     override fun draw(canvas: Canvas, time: Long, ease: PathInterpolator) {
         canvas.drawRect(0f, 0f, w, h, ground)
-        val t = phase(time, 12, ease)
-        val x = (w - rw) / 2 + (-.03f + .07f * t) * rw
-        val y = center - rh / 2 + (.02f - .07f * t) * rh
-        dest.set(x, y, x + rw, y + rh)
-        canvas.drawBitmap(ribbon, null, dest, ink)
-    }
-
-    private fun renderRibbon(): Bitmap {
-        val width = rw.roundToInt().coerceIn(1, 1344)
-        val height = (width / 3.2f).roundToInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.scale(width / 1600f, height / 500f)
-        canvas.translate(0f, -80f)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val silk = LinearGradient(0f, 260f, 1600f, 360f,
-            if (dark) intArrayOf(0x8c869bc8.toInt(), 0x08252733, 0x45858eaa, 0x73bac8e3, 0xa67383a5.toInt(), 0xbfd5e2fa.toInt())
-            else intArrayOf(0x884573b4.toInt(), 0x10112c52, 0x603463ad, 0x803766ac.toInt(), 0x997681b4.toInt(), 0xb0326096.toInt()),
-            floatArrayOf(0f, .32f, .55f, .72f, .87f, 1f), Shader.TileMode.CLAMP)
-        fun path(data: String) = PathParser.createPathFromPathData(data)
-        val fold = "M-80 261C300 194 408 630 813 452S1205 85 1710 231"
-        paint.shader = LinearGradient(0f, 170f, 240f, 550f,
-            if (dark) 0x36adc4ec else 0x303d61ab, 0x00465378, Shader.TileMode.CLAMP)
-        canvas.drawPath(path(fold + "L1710 347C1200 215 1053 383 811 464S284 187-80 261Z"), paint)
-        paint.shader = silk
-        paint.alpha = 60
-        canvas.drawPath(path("M-80 242C270 246 408 604 813 452S1205 125 1710 242C1200 98 1130 317 813 452S304 182-80 242Z"), paint)
-        paint.alpha = 72
-        canvas.drawPath(path("M-60 157C230 170 514 603 843 441S1362 547 1690 215C1340 440 1180 203 843 441S112 232-60 157Z"), paint)
-        paint.style = Paint.Style.STROKE
-        val line = path(fold)
-        fun bundle(offset: Float, scale: Float, opacity: Int) {
-            canvas.save()
-            canvas.translate(0f, offset)
-            canvas.scale(1f, scale)
-            paint.strokeWidth = 1.1f
-            paint.alpha = opacity
-            var last = 0
-            for (dy in intArrayOf(0, 4, 9, 15, 22, 30, 39, 49)) {
-                canvas.translate(0f, (dy - last).toFloat())
-                canvas.drawPath(line, paint)
-                last = dy
-            }
-            canvas.restore()
+        val open = if (time == ArchiveBackdrop.STILL) 1.0 else time/2100.0
+        if (last != time) {
+            build(time, open)
+            last = time
         }
-        bundle(0f, 1f, 140)
-        bundle(48f, .89f, 120)
-        bundle(-90f, 1.17f, 102)
-        paint.alpha = 255
-        paint.strokeWidth = 2f
-        canvas.drawPath(line, paint)
-        canvas.drawPath(path("M-80 169C274 232 430 576 820 428S1200 195 1710 297"), paint)
-        paint.shader = null
-        paint.color = if (dark) 0xa6efce8b.toInt() else 0xa68d601a.toInt()
-        canvas.drawPath(path("M-80 291C237 94 544 697 868 453S1250 304 1700 105"), paint)
-        return bitmap
+        for (k in 0..2) {
+            val intensity = 255*energy*(if (k == 2) .62 else 1.0)*smooth(open*3.1-.17*k)
+            paint.color = colors[k] or Color.BLACK
+            paint.style = Paint.Style.FILL
+            paint.alpha = (intensity*.104).roundToInt()
+            for (j in 0..4) canvas.drawPath(paths[9*k+j], paint)
+            paint.style = Paint.Style.STROKE
+            for (j in lines.indices) {
+                paint.alpha = (intensity*if (j == 0) .68 else .23-.11*lines[j]).roundToInt()
+                paint.strokeWidth = weight * if (j == 0) 1.25f else .68f
+                canvas.drawPath(paths[9*k+5+j], paint)
+            }
+        }
     }
 }

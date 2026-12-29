@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Archive backgrounds
+
+- Metro now has a blue mosaic with staggered tile flips. Fluent draws three independently moving folds of light.
+- Both scenes adapt to the keyboard and settings window, including narrow cover screens and unfolded displays. Existing background choices and custom pictures are preserved.
+
 ### Dictation recovery
 
 - Switching languages gives Android time to release the microphone. Rapid selections start only the last language. Stopping dictation cancels pending restarts.

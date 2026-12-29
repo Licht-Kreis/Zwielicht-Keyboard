@@ -150,7 +150,7 @@ class SurfaceTest {
                 still.draw(Canvas(b))
                 assertTrue(a.sameAs(b))
                 moving.drawAt(Canvas(a), 0L)
-                moving.drawAt(Canvas(b), 12000L)
+                moving.drawAt(Canvas(b), 980L)
                 assertFalse(a.sameAs(b))
                 moving.setBounds(0, 0, 420, 300)
                 b.eraseColor(0)
@@ -158,6 +158,32 @@ class SurfaceTest {
                 assertEquals(0, b.getPixel(100, 301))
                 assertTrue(b.getPixel(100, 280) != 0)
             } finally { a.recycle(); b.recycle() }
+        }
+    }
+
+    @Test fun archiveScenesResizeAndKeepAStableStillFrame() {
+        for (style in ThemeStyle.entries) for (mode in listOf("dark", "light")) {
+            setup(style.code, mode)
+            val colors = KeyboardTheme.resolve(app, app.prefs, mode == "dark", null)
+            val scene = ArchiveBackdrop(colors, BackdropMode.ANIMATED, 1f)
+            for ((w, h) in listOf(360 to 800, 840 to 720, 840 to 240)) {
+                scene.setBounds(0, 0, w, h)
+                val a = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                try {
+                    scene.drawAt(Canvas(a), ArchiveBackdrop.STILL)
+                    scene.drawAt(Canvas(b), 4170L)
+                    assertFalse(a.sameAs(b))
+                    assertEquals(255, b.getPixel(w-1, h-1) ushr 24)
+                    if (mode == "dark" && w == 360) {
+                        File("build/showcase/${style.code}-scene.png").apply { parentFile?.mkdirs() }.outputStream().use {
+                            assertTrue(b.compress(Bitmap.CompressFormat.PNG, 100, it))
+                        }
+                    }
+                    scene.drawAt(Canvas(b), ArchiveBackdrop.STILL)
+                    assertTrue(a.sameAs(b))
+                } finally { a.recycle(); b.recycle() }
+            }
         }
     }
 
@@ -218,6 +244,11 @@ class SurfaceTest {
         assertTrue(root.height > 0)
         val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         try {
+            // Capture a settled frame instead of the first instant of the opening animation.
+            if (full && root.background is ArchiveBackdrop) {
+                root.background.draw(Canvas(bitmap))
+                ShadowLooper.idleMainLooper(4100, TimeUnit.MILLISECONDS)
+            }
             root.draw(Canvas(bitmap))
             File("build/showcase/$name.png").apply { parentFile?.mkdirs() }.outputStream().use {
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))

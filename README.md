@@ -98,11 +98,11 @@ The keyboard keeps the same touch targets when you change themes. On a wide disp
 
 Open **Appearance** and set **Keyboard background** and **Settings background** independently. Both offer **None**, **Static** and **Animated**. The keyboard starts plain. The settings app starts animated.
 
-| Metro · Panorama | Fluent · Waves |
+| Metro · Live tiles | Fluent · Silk |
 | :---: | :---: |
-| ![Static blue planes behind Metro keys](docs/screenshots/metro-static.png) | ![Fine strands behind Fluent keys](docs/screenshots/fluent-static.png) |
+| ![Blue tiles behind Metro keys](docs/screenshots/metro-static.png) | ![Overlapping silk folds behind Fluent keys](docs/screenshots/fluent-static.png) |
 
-The [Licht Kreis archive](https://licht-kreis.github.io/archive/) inspired both scenes. Metro moves three intersecting planes together. Fluent drifts a cached layer of silver and gold curves over a soft glow. The artwork adapts to the shape of the window. Both run offline. Light mode uses a brighter palette. If Android disables animations, the scene holds still. High contrast and pure black in dark mode hide built-in scenes.
+The [Licht Kreis archive](https://licht-kreis.github.io/archive/) inspired both scenes. Metro opens with a diagonal sweep of flipping tiles over a blue mosaic. Smaller groups turn together between pauses. Fluent unfolds three translucent waves in violet, blue and gold. Each moves at its own pace. The artwork adapts to the shape of the window. Both run offline. Light mode uses a brighter palette. If Android disables animations, the scene holds still. High contrast and pure black in dark mode hide built-in scenes.
 
 **Your picture** is a separate keyboard option. It takes priority while enabled. Switch off **Picture behind the keys** to see the previous built-in choice again. In Fluent, **About and links** contains **Privacy and about** and **On GitHub** on both phones and wide displays.
 
