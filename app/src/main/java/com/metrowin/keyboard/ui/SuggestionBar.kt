@@ -51,6 +51,9 @@ data class Slot(
     /** A name from the contacts, offered after an @. */ val contact: Boolean = false,
     /** Valid only for the Japanese suggestion request which produced this slot. */
     val japaneseRequest: Int? = null,
+    /** Distinguish pending replacements from suggestions that only respond to taps. */
+    val automatic: Boolean = false,
+    val request: Int? = null,
 )
 
 /**
@@ -196,7 +199,7 @@ class SuggestionBar(context: Context) : View(context) {
         // A delayed conversion can replace the item at the pressed index before ACTION_UP.
         // Cancel only a pending candidate tap. Leave gestures and the fixed buttons alone.
         if (changed && fingerDown && !dragging && pressedIndex >= 0 && !toolsOpen &&
-            (old.any { it?.japaneseRequest != null } || s.any { it?.japaneseRequest != null })) {
+            (old.any { it?.japaneseRequest != null || it?.request != null } || s.any { it?.japaneseRequest != null || it?.request != null })) {
             removeCallbacks(hold)
             pressedIndex = NONE
         }
@@ -941,6 +944,12 @@ class SuggestionBar(context: Context) : View(context) {
             if (c.fluent && s?.best == true && !c.highContrast && ws[i] > dp(10f)) {
                 fill.color = ColorMath.withAlpha(c.accentInk, (0x1d * soft * intro).toInt())
                 canvas.drawRoundRect(left+dp(3f), dp(5f), right-dp(3f), h-dp(7f), dp(9f), dp(9f), fill)
+            }
+            if (s?.automatic == true && ws[i] > dp(16f)) {
+                val half = minOf(ws[i] * .34f, dp(32f))
+                val radius = if (c.fluent) dp(1.5f) else 0f
+                fill.color = tint(c, s, soft)
+                canvas.drawRoundRect(cx-half, h-dp(8f), cx+half, h-dp(6f), radius, radius, fill)
             }
             if (s != null && pressedIndex == i) highlight(canvas, c, left, right)
             if (g != null) { val a = ghostAlpha(item.primary) * soft; if (a > 0.01f) drawText(canvas, shown(g), cx, h / 2f, room, tint(c, g, a), g.best, g.phrase, preserveWholeText = true) }

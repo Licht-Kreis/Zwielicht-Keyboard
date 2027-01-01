@@ -126,6 +126,7 @@ class WordDictionary(words: List<String>, freqs: List<Int>, private val extended
     fun similar(typed: String, maxDistance: Int, limit: Int, skip: (String) -> Boolean = { false }, firstAlt: Collection<Char> = emptyList()): List<Candidate> {
         if (typed.isEmpty() || limit <= 0) return emptyList()
         val t = Text.fold(typed)
+        if (t.isEmpty()) return emptyList()
         val top = ArrayList<Candidate>()
         val first = t[0]
         // Most typos keep the first letter; for the rest a second pass on the second letter is cheap enough.
@@ -133,6 +134,13 @@ class WordDictionary(words: List<String>, freqs: List<Int>, private val extended
         scan(pool, t, typed, maxDistance, limit, top, skip)
         // A tap that landed on the key next to the first letter: the words that start with a neighbouring key, one edit away.
         for (c in firstAlt) if (c != first) byFirst[c]?.let { scan(it, t, typed, 1, limit, top, skip) }
+        // Check a leading transposition even on short words like "hte".
+        if (maxDistance > 0 && t.length >= 3 && t[0] != t[1]) {
+            val swap = t[1].toString() + t[0] + t.substring(2)
+            exact[swap]?.let { i ->
+                if (!skip(word[i])) insertTop(top, Candidate(word[i], Math.log1p(freq[i].toDouble()) - 3.0, 1), limit)
+            }
+        }
         if (top.size < limit && t.length > 3) {
             for (c in firstLetterNeighbours(t)) byFirst[c]?.let { scan(it, t, typed, maxDistance.coerceAtMost(1), limit, top, skip) }
         }

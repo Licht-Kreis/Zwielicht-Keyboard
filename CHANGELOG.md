@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Typing and suggestions
+
+- Catch swapped first letters while preserving mixed-case names, short acronyms and hashtag text.
+- Restore Shift after deleting the first letter. Recognize Spanish opening punctuation, closing quotes and common titles such as Dr. and Sr.
+- Underline the pending Space replacement in Metro and Fluent. Keep an undone spelling on the next Space even with learning off.
+- Offer tap-only alternatives for one selected word. Discard stale suggestions when the editor or selection changes.
+- Rank multilingual predictions using contextual probability and rank. Prefer repeated two-word contexts for learned phrases and abstain on ties.
+- Keep personal word counts, rejected corrections and learned phrases out of private predictions.
+
 ### Archive backgrounds
 
 - Metro now has a blue mosaic with staggered tile flips. Fluent draws three independently moving folds of light.

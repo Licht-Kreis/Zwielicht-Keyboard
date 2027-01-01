@@ -43,9 +43,9 @@ class Suggester(
     private fun blocked(w: String, o: SuggestOptions) = o.blockOffensive && blocklist.contains(w)
 
     /** Is [word] something the user would not want "corrected": a dictionary word or one they have typed before. */
-    fun isKnown(word: String): Boolean {
+    fun isKnown(word: String, personal: Boolean = true): Boolean {
         val w = word.lowercase(locale)
-        return dictionary.contains(w) || user.count(w) > 0 || w.any { it.isDigit() }
+        return dictionary.contains(w) || (personal && user.count(w) > 0) || w.any { it.isDigit() }
     }
 
     /** [touch]: for each letter of [typed], how likely each key near the tap was meant (null where not known). */
@@ -54,13 +54,15 @@ class Suggester(
         val lower = typed.lowercase(locale)
         // "l'amicho": the word is what follows the apostrophe; "l'" stays as it is and is put back on each suggestion.
         val cut = typed.indexOfFirst { Text.isApostrophe(it) }
-        if (cut > 0 && cut < typed.length - 1 && !dictionary.contains(lower)) {
+        if (cut > 0 && cut < typed.length - 1 && !isKnown(typed, o.usePersonal)) {
             val head = typed.substring(0, cut + 1)
-            val r = forTyped(typed.substring(cut + 1), previous, o.copy(germanCapitalization = false), touch?.drop(cut + 1), before, after)
+            val r = forTyped(typed.substring(cut + 1), previous, o.copy(germanCapitalization = false, autocorrect = o.autocorrect && !TypingContext.intentionalCase(typed)), touch?.drop(cut + 1), before, after)
             return WordSuggestions(typed, r.candidates.map { head + it }, r.autocorrect?.let { head + it }, r.typedIsKnown,
+                scored = r.scored.map { (w, score) -> head.lowercase(locale) + w to score },
+                autoScore = r.autoScore, ambiguous = r.ambiguous,
                 extended = r.extended.map { head.lowercase(locale) + it })
         }
-        val known = isKnown(typed)
+        val known = isKnown(typed, o.usePersonal)
         val skip: (String) -> Boolean = { blocked(it, o) }
         val scores = LinkedHashMap<String, Double>()
 
@@ -73,6 +75,8 @@ class Suggester(
         fun follower(w: String) { if (w != lower && w !in scores && !blocked(w, o) && Text.fold(w).startsWith(folded)) scores[w] = prefixScore(w, lower) }
         for ((w, _) in seed.after(previous)) follower(w)
         if (o.usePersonal) for ((w, _) in user.followers(previous ?: NextWordSeed.START, 20)) follower(w)
+        if (o.usePersonal && previous != null && before != null)
+            for ((w, _) in user.followers("$before $previous", 12)) follower(w)
         for (w in scores.keys.toList()) scores[w] = scores[w]!! + contextBonus(w, previous, before, o)
 
         // The same word with an apostrophe ("cose" -> "cos'è"): offered even when the typed word is a real one.
@@ -109,7 +113,7 @@ class Suggester(
         }
 
         val ordered = scores.entries.sortedByDescending { it.value }.map { it.key }.filter { it != lower }
-        val auto = if (o.autocorrect && !known && fix != null && !ambiguous && lower.length >= 2 && isSafeFix(lower, fix) && !(o.usePersonal && user.isRejected(lower, fix.word))) fix.word else null
+        val auto = if (o.autocorrect && !known && !TypingContext.intentionalCase(typed) && fix != null && !ambiguous && lower.length >= 2 && isSafeFix(lower, fix) && !(o.usePersonal && user.isRejected(lower, fix.word))) fix.word else null
         // Casing is a separate operation: never use a fabricated score to compete with a typo fix.
         // A generated compound is offered for selection, not automatically rewritten.
         val capital = if (known && o.germanCapitalization && typed == lower && !skip(lower)) dictionary.capitalization(lower) else null
@@ -228,16 +232,23 @@ class Suggester(
     }
 
     /** A short phrase (2 or 3 words) that continues from [previous], built from the user's own habits, or null. */
-    fun phrase(previous: String?, o: SuggestOptions): String? {
+    fun phrase(previous: String?, o: SuggestOptions, before: String? = null): String? {
         if (!o.phrases || !o.usePersonal || previous == null) return null
         val words = ArrayList<String>()
-        var cur = previous
+        var cur: String = previous
+        var prior = before
         val used = HashSet<String>().apply { add(previous) }
-        repeat(3) {
-            val top = user.followers(cur!!, 1).firstOrNull() ?: return@repeat
-            // Only follow habits that are strong enough to be worth a tap.
-            if (top.second < 2 || top.first in used || blocked(top.first, o)) return@repeat
-            words += top.first; used += top.first; cur = top.first
+        while (words.size < 3) {
+            // Prefer repeated two-word contexts. Stop rather than guessing between tied phrases.
+            val specific = prior?.let { user.followers("$it $cur", 2) }.orEmpty()
+            val choices = if ((specific.firstOrNull()?.second ?: 0) >= 2) specific else user.followers(cur, 2)
+            val top = choices.firstOrNull() ?: break
+            if (top.second < 2 || choices.getOrNull(1)?.second == top.second ||
+                top.first in used || blocked(top.first, o)) break
+            words += top.first
+            used += top.first
+            prior = cur
+            cur = top.first
         }
         return if (words.size >= 2) words.joinToString(" ") else null
     }

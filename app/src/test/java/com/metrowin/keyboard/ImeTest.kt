@@ -1320,4 +1320,83 @@ class ImeTest {
         type("kanji")
         assertEquals("感じ", first().text)
     }
+
+    @Test fun highlightedCorrectionMatchesSpaceAndExpires() {
+        type("ciaoo")
+        val slot = bar().slotsForTest().filterNotNull().single { it.automatic }
+        assertEquals("ciao", slot.text)
+        type(" ")
+        assertEquals(slot.text + " ", text)
+        ime.onSlot(slot)
+        assertEquals("ciao ", text)
+    }
+
+    @Test fun keepHashtagsLiteral() {
+        type("#ciaoo")
+        assertFalse(bar().slotsForTest().any { it?.automatic == true })
+        type(" ")
+        assertEquals("#ciaoo ", text)
+    }
+
+    @Test fun noAutomaticHighlightWhenSuggestionsAreOff() {
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        type("ciaoo")
+        assertFalse(bar().slotsForTest().any { it?.automatic == true })
+    }
+
+    @Test fun undoSurvivesSpaceWithoutLearning() {
+        app.prefs.putBoolean(K.LEARN, false)
+        start()
+        type("ciaoo ")
+        backspace()
+        type(" ")
+        assertEquals("ciaoo ", text)
+    }
+
+    @Test fun selectedWordIsReplacedOnlyOnTap() {
+        box.setText("uno ciaoo tre")
+        box.setSelection(4, 9)
+        ime.onUpdateSelection(0, 0, 4, 9, -1, -1)
+        idle()
+        assertEquals("uno ciaoo tre", text)
+        val slot = bar().slotsForTest().filterNotNull().first { it.text == "ciao" }
+        assertFalse(slot.automatic)
+        ime.onSlot(slot)
+        assertEquals("uno ciao tre", text)
+    }
+
+    @Test fun deletingFirstLetterRestoresSpanishShift() {
+        type("¿")
+        assertEquals(1, ime.shiftState)
+        type("c")
+        backspace()
+        assertEquals(1, ime.shiftState)
+    }
+
+    @Test fun changingSelectionDiscardsOldReplacements() {
+        box.setText("ciaoo uno ciaoo")
+        box.setSelection(0, 5)
+        ime.onUpdateSelection(0, 0, 0, 5, -1, -1)
+        idle()
+        val stale = bar().slotsForTest().filterNotNull().first { it.text == "ciao" }
+        box.setSelection(10, 15)
+        ime.onUpdateSelection(0, 5, 10, 15, -1, -1)
+        ime.onSlot(stale)
+        assertEquals("ciaoo uno ciaoo", text)
+        idle()
+        assertTrue(bar().slotsForTest().any { it?.text == "ciao" })
+    }
+
+    @Test fun partialAndMultiWordSelectionsHaveNoReplacements() {
+        box.setText("ciaoox uno")
+        box.setSelection(0, 5)
+        ime.onUpdateSelection(0, 0, 0, 5, -1, -1)
+        idle()
+        assertTrue(bar().slotsForTest().all { it == null })
+        box.setSelection(0, 10)
+        ime.onUpdateSelection(0, 5, 0, 10, -1, -1)
+        idle()
+        assertTrue(bar().slotsForTest().all { it == null })
+        assertEquals("ciaoox uno", text)
+    }
 }

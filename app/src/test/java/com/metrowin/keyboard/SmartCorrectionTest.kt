@@ -74,4 +74,41 @@ class SmartCorrectionTest {
         assertNull(r.autocorrect)
         assertTrue(r.typedIsKnown)
     }
+
+    @Test fun leadingSwapAndIntentionalCase() {
+        val s = suggester("the 100000\nhello 80000")
+        assertEquals("the", s.forTyped("hte", null, opts).autocorrect)
+        assertNull(s.forTyped("HTE", null, opts).autocorrect)
+        assertNull(s.forTyped("heLLoa", null, opts).autocorrect)
+    }
+
+    @Test fun privateTypingIgnoresLearnedSpelling() {
+        val user = UserModel()
+        repeat(3) { user.learn(null, "helllo") }
+        val s = suggester("hello 90000", user = user)
+        assertNull(s.forTyped("helllo", null, opts).autocorrect)
+        assertEquals("hello", s.forTyped("helllo", null, opts.copy(usePersonal = false)).autocorrect)
+    }
+
+    @Test fun sentenceEdgesAndAbbreviations() {
+        assertTrue(TypingContext.sentenceShift("“Really?”  ", ".!?", false))
+        assertTrue(TypingContext.sentenceShift("¿", ".!?", false))
+        assertFalse(TypingContext.sentenceShift("Dr. ", ".!?", true))
+        assertFalse(TypingContext.sentenceShift("U.S. ", ".!?", true))
+    }
+
+    @Test fun phraseUsesSpecificHistoryBeforeGenericCounts() {
+        val user = UserModel()
+        repeat(3) {
+            user.learn("back", "to", "school")
+            user.learn("to", "school", "tomorrow")
+        }
+        repeat(5) {
+            user.learn("to", "work")
+            user.learn("work", "today")
+        }
+        val s = suggester("school 9000", user = user)
+        assertEquals("school tomorrow", s.phrase("to", opts.copy(phrases = true), "back"))
+        assertNull(s.phrase("to", opts.copy(phrases = true, usePersonal = false), "back"))
+    }
 }

@@ -45,6 +45,7 @@ import com.metrowin.keyboard.calibration.LiveCalibrator
 import com.metrowin.keyboard.calibration.LiveTap
 import com.metrowin.keyboard.engine.SwipePoint
 import com.metrowin.keyboard.engine.Text
+import com.metrowin.keyboard.engine.TypingContext
 import com.metrowin.keyboard.engine.WordSuggestions
 import com.metrowin.keyboard.feedback.Feedback
 import com.metrowin.keyboard.gif.GifItem
@@ -222,6 +223,26 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var ctxWords: List<String> = emptyList()
     private var afterWord: String? = null
     private var latest: WordSuggestions? = null
+    private var protectedToken = false
+    private var restoredLiteral: String? = null
+
+    private fun invalidateTyping() {
+        suggestSeq++
+        lookup = null
+        latest = null
+        protectedToken = false
+        restoredLiteral = null
+        ctxBefore = null
+        ctxAfter = null
+        prevWord = null
+        prevWord2 = null
+        afterWord = null
+        ctxWords = emptyList()
+        main.removeCallbacks(contextRefresh)
+        main.removeCallbacks(shiftRun)
+        main.removeCallbacks(afterDelete)
+        bar?.clearImmediately()
+    }
     @Volatile private var suggestSeq = 0
     private var lastCorrection: Correction? = null
     private var autoSpace = false
@@ -405,6 +426,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             voiceTagOverride = null
         }
         super.onStartInput(attribute, restarting)
+        invalidateTyping()
+        if (!restarting) setShift(0)
         stickyCtrl = false; stickyAlt = false
         keyboard?.stopTiles()
         keyboard?.clearEffects()
@@ -413,7 +436,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         stickStart = attribute?.initialSelStart ?: -1
         stickEnd = attribute?.initialSelEnd ?: -1
         actionRowAnimationReadyAt = SystemClock.uptimeMillis() + ACTION_ROW_IME_TRANSITION_GUARD_MS
-        if (!restarting) hasSelection = false
+        hasSelection = stickStart >= 0 && stickEnd >= 0 && stickStart != stickEnd
         resetJapanese()
         composing.clear(); latest = null; lastCorrection = null; autoSpace = false; lastSwipe = null
         classify(attribute)
@@ -497,6 +520,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         bar?.setCursorCompassActive(false)
         main.removeCallbacks(gifSearchRun)
         keyboard?.clearEffects()
+        invalidateTyping()
         super.onFinishInputView(finishingInput)
         AdaptiveColor.keyboardShown = false
         finishComposingQuietly()
@@ -510,6 +534,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         closePicker()
         voice.stop()
         clearUpdateNotice()
+        invalidateTyping()
         super.onFinishInput()
         finishComposingQuietly()
     }
@@ -535,12 +560,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // Updates that were sent before our own last edit arrive late: they must not end the word being typed.
         if (japanesePanel != null && (hasSelection || newSelStart != candidatesEnd)) closeJapanesePanel()
         val ours = SystemClock.uptimeMillis() - lastEdit < 250
-        if (composing.isNotEmpty() && !ours && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
+        if (composing.isNotEmpty() && (!ours || hasSelection && candidatesEnd < 0) && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             // The cursor left the word being typed: it is a finished word now.
             resetJapanese()
-            composing.clear(); currentInputConnection?.finishComposingText(); latest = null
+            invalidateTyping()
+            composing.clear(); currentInputConnection?.finishComposingText()
         }
         if (composing.isEmpty()) {
+            if (hasSelection || oldSelStart != oldSelEnd) {
+                suggestSeq++
+                ctxBefore = null
+                bar?.clearImmediately()
+            }
             main.removeCallbacks(contextRefresh)
             main.postDelayed(contextRefresh, 60)
         }
@@ -650,8 +681,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private fun options() = SuggestOptions(
-        autocorrect = autocorrectOn(), nextWord = prefs.nextWord, phrases = prefs.phrases,
-        blockOffensive = prefs.blockOffensive, usePersonal = learningOn || prefs.learn, smart = prefs.smartCorrect,
+        autocorrect = predictionOn && autocorrectOn() && !protectedToken, nextWord = prefs.nextWord, phrases = prefs.phrases,
+        blockOffensive = prefs.blockOffensive, usePersonal = learningOn, smart = prefs.smartCorrect,
         germanCapitalization = field == Field.TEXT,
     )
 
@@ -789,7 +820,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ic = currentInputConnection ?: return
         ctxBefore = null
         if (field != Field.TEXT) { prevWord = null; prevWord2 = null; ctxWords = emptyList(); afterWord = null; return }
-        val before = ic.getTextBeforeCursor(240, 0) ?: return
+        val before = ic.getTextBeforeCursor(240, 0) ?: run {
+            prevWord = null; prevWord2 = null; ctxWords = emptyList(); afterWord = null
+            return
+        }
         val afterText = ic.getTextAfterCursor(40, 0)
         ctxBefore = before; ctxAfter = afterText ?: ""; ctxAt = SystemClock.uptimeMillis()
         val join = currentLayout().joinApostrophe
@@ -814,7 +848,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (!prefs.autoCaps || field != Field.TEXT || inLauncher || page != Page.LETTERS || shift == 2 || currentLayout().romaji) return
         val info = currentInputEditorInfo ?: return
         val caps = currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0
-        setShift(if (caps != 0) 1 else 0)
+        val explicit = caps and (InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS) != 0
+        val capital = explicit || TypingContext.sentenceShift(textBefore(80), prefs.autoCapsMarks, caps != 0)
+        setShift(if (capital) 1 else 0)
     }
 
     private fun setShift(state: Int) { shift = state; keyboard?.setShift(state) }
@@ -1075,6 +1111,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val isWord = suggestOn && page == Page.LETTERS &&
             (text.all { Text.isWordChar(it) } || (text.length == 1 && Text.isApostrophe(text[0]) && layout.joinApostrophe && composing.isNotEmpty()))
         if (isWord) {
+            if (composing.isEmpty()) protectedToken = TypingContext.protectedPrefix(ic.getTextBeforeCursor(80, 0))
+            restoredLiteral = null
             relabelRetyped(text)
             for ((i, ch) in text.withIndex()) tapped += Tapped(ch.lowercaseChar(), if (i == 0) pendingTouch else null, if (i == 0) pendingTap else null)
             if (tapped.size > 64) tapped.subList(0, 32).clear()
@@ -1085,13 +1123,15 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             updateSuggestions()
         } else {
             val apostropheBreak = text.length == 1 && Text.isApostrophe(text[0])
-            finishWord(autocorrect = !apostropheBreak, delimiter = text)
+            finishWord(autocorrect = !apostropheBreak && (japaneseOn() || text.none { it.isDigit() || it in "@_/" }), delimiter = text)
             if (autoSpace && text.length == 1 && text[0] in ".,!?;:)]}") ic.deleteSurroundingText(1, 0)
             autoSpace = false
             ic.commitText(text, 1)
             if (shift == 1) setShift(0)
+            refreshContext()
+            if (text.length == 1 && text[0] in "¿¡“«(") updateShiftFromCursor()
             if (text.length == 1 && text[0] in ".!?") updateShiftSoon()
-            refreshContext(); updateSuggestions()
+            updateSuggestions()
         }
     }
 
@@ -1418,7 +1458,13 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
     }
 
-    private val shiftRun = Runnable { updateShiftFromCursor() }
+    private val shiftRun = Runnable {
+        if (composing.isEmpty()) {
+            val old = shift
+            updateShiftFromCursor()
+            if (old != shift) updateSuggestions()
+        }
+    }
     private fun updateShiftSoon() { main.removeCallbacks(shiftRun); main.postDelayed(shiftRun, 30) }
 
     private fun space() {
@@ -1454,14 +1500,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             }
         }
         autoSpace = false
-        refreshContext(); updateShiftFromCursor(); updateSuggestions(); capsAfterMarks(); scheduleLive()
-    }
-
-    /** After a space that follows one of the marks the user chose (a colon, say), the next letter is a capital. */
-    private fun capsAfterMarks() {
-        if (!prefs.autoCaps || field != Field.TEXT || page != Page.LETTERS || shift == 2 || inLauncher) return
-        val b = currentInputConnection?.getTextBeforeCursor(2, 0) ?: return
-        if (b.length == 2 && b[1] == ' ' && b[0] in prefs.autoCapsMarks) setShift(1)
+        refreshContext(); updateShiftFromCursor(); updateSuggestions(); scheduleLive()
     }
 
     private fun enter() {
@@ -1508,12 +1547,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             return
         }
         if (composing.isNotEmpty()) {
+            restoredLiteral = null
             composing.setLength(composing.length - 1)
             val gone = tapped.removeLastOrNull()
             lastGone = if (liveOn()) gone else null
             if (gone != null && liveOn()) liveModel()?.noteDelete()
             goneAt = SystemClock.uptimeMillis()
-            if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
+            if (composing.isEmpty()) {
+                ic.commitText("", 1)
+                protectedToken = false
+                refreshContext()
+                updateShiftFromCursor()
+            } else ic.setComposingText(composing, 1)
             updateSuggestions()
             return
         }
@@ -1525,6 +1570,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             if (before == expected) {
                 ic.beginBatchEdit()
                 ic.deleteSurroundingText(expected.length, 0)
+                restoredLiteral = lc.typed
                 composing.append(lc.typed)
                 ic.setComposingText(composing, 1)
                 ic.endBatchEdit()
@@ -1567,26 +1613,27 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         var final = typed
         var expanded = false
         // A text shortcut ("addr" -> the address) wins over every correction, and backspace takes it back like one.
-        val snippet = if (autocorrect && field == Field.TEXT) snippets().expand(typed, currentLayout().locale, ::clipText) else null
+        val snippet = if (autocorrect && field == Field.TEXT && !protectedToken && typed != restoredLiteral) snippets().expand(typed, currentLayout().locale, ::clipText) else null
         if (snippet != null) { final = snippet; expanded = true }
-        else {
+        else if (autocorrect && autocorrectOn() && predictionOn && !protectedToken && typed != restoredLiteral) {
             var s = latest
-            if (autocorrect && autocorrectOn() && predictionOn && (s == null || s.typed != typed)) {
-                // The answer for this word is still being worked out: wait a moment for it (40 ms at most) rather than lose the correction.
-                computeLatch?.await(40, java.util.concurrent.TimeUnit.MILLISECONDS)
-                s = computed?.takeIf { it.typed == typed }
+            if (s == null || s.typed != typed) {
+                val pending = lookup?.takeIf { it.seq == suggestSeq }
+                pending?.done?.await(40, java.util.concurrent.TimeUnit.MILLISECONDS)
+                s = pending?.result?.takeIf { it.typed == typed }
             }
-            if (autocorrect && autocorrectOn() && predictionOn && s != null && s.typed == typed && s.autocorrect != null) final = s.autocorrect
-            // A name or an acronym typed in small letters gets the capitals it had when it was written right.
-            else if (autocorrect && autocorrectOn() && predictionOn && typed == typed.lowercase()) proper.get(typed)?.let { final = it }
+            if (s?.typed == typed) final = s.autocorrect ?: typed
         }
+        val mayLearn = !protectedToken
+        restoredLiteral = null
+        protectedToken = false
         val mid = learningOn && typed[0].isUpperCase() && midSentence(typed.length)
         liveLabelWord(typed, final, expanded)
         composing.setLength(0)
         ic?.commitText(final, 1)
         meterWritten(if (expanded) final else typed)
         lastCorrection = if (final != typed) Correction(typed, final, delimiter) else null
-        if (!expanded) { learn(final); if (learningOn) proper.note(typed, mid) }
+        if (!expanded && mayLearn) { learn(final); if (learningOn) proper.note(typed, mid) }
         if (!privateNow()) { app.stats.word(); if (final != typed && !expanded) app.stats.corrected() }
         latest = null
     }
@@ -1663,7 +1710,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (tail.size != typed.length || tail.indices.any { tail[it].ch != typed[it].lowercaseChar() }) return
         if (final.equals(typed, ignoreCase = true)) {
             // Left alone: its letters hit their keys, if it is a word (a typo left in is not a label).
-            val s = (latest ?: computed)?.takeIf { it.typed == typed }
+            val s = (latest ?: lookup?.takeIf { it.seq == suggestSeq }?.result)?.takeIf { it.typed == typed }
             if (s?.typedIsKnown != true) return
             for (t in tail) t.tap?.let { liveAdd(Label(it, it.hit, it.hitX, it.hitY, 0.5)) }
             return
@@ -1711,7 +1758,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         prevWord2 = prevWord; prevWord = w
     }
 
-    private fun capitalise(w: String) = if (shift != 0) w.replaceFirstChar { it.titlecase(currentLayout().locale) } else w
+    private fun capitalise(w: String) = when (shift) {
+        2 -> w.uppercase(currentLayout().locale)
+        1 -> w.replaceFirstChar { it.titlecase(currentLayout().locale) }
+        else -> w
+    }
 
     private fun updateSuggestions() {
         // Keep the strip width stable between keystrokes, even if a lookup takes a few frames.
@@ -1720,6 +1771,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             panel != Panel.NONE || !japaneseOn())
         val b = bar ?: return
         val eng = engine
+        latest = null
+        lookup = null
         if (gifSearching || emojiSearching) return
         // A panel (GIFs, clipboard, translation...) has the place of the keys: the bar must not go on offering the words of what was
         // just typed above it, as if the keys were still there.
@@ -1744,7 +1797,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // The language is still loading: say at least what was typed, so the bar is never just empty while a word is being written.
         if (eng == null) { suggestSeq++; latest = null; b.setSlots(if (typed.isEmpty()) listOf(null, null, null) else listOf(null, Slot(typed), null)); return }
         val seq = ++suggestSeq
-        val opts = options()
+        val opts = options().let { if (typed == restoredLiteral) it.copy(autocorrect = false) else it }
+        val name = if (typed.isNotEmpty() && opts.autocorrect && opts.usePersonal && typed == typed.lowercase())
+            proper.get(typed)?.takeUnless { eng.user.isRejected(typed, it.lowercase()) } else null
         val p1 = prevWord; val p2 = prevWord2
         val touch = touchOf(typed)
         val ctx = ctxWords; val after = afterWord
@@ -1756,26 +1811,37 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val engines = ids.mapNotNull { id -> if (id == eng.layout.id) eng else app.cachedEngine(id) }.ifEmpty { listOf(eng) }
         loadInBackground(ids.filter { id -> id != eng.layout.id && app.cachedEngine(id) == null })
         // A word already written that the cursor is in or at the end of: the bar offers its replacements, as for a word being typed.
+        val selected = typed.isEmpty() && hasSelection
         val around = if (typed.isEmpty()) wordAroundCursor() else null
+        if (selected && around == null) {
+            b.clearImmediately()
+            return
+        }
         // finishWord may need this answer before the worker is done: it waits for the latch a moment.
-        val latch = if (typed.isNotEmpty()) java.util.concurrent.CountDownLatch(1).also { computeLatch = it; computed = null } else null
+        val pending = if (typed.isNotEmpty()) Lookup(seq).also { lookup = it } else null
         worker.execute {
           try {
             if (seq != suggestSeq) return@execute
             try {
                 val poly = Polyglot(engines)
                 if (typed.isNotEmpty()) {
-                    val r = poly.forTyped(typed, p1, p2, after, opts, touch, ctx)
-                    computed = r
+                    val result = poly.forTyped(typed, p1, p2, after, opts, touch, ctx)
+                    val r = if (name != null && result.autocorrect == null) result.copy(autocorrect = name) else result
+                    pending?.result = r
                     main.post { if (seq == suggestSeq) { latest = r; showWordSlots(r) } }
                 } else {
-                    val re = around?.let { poly.forTyped(it.first, null, null, null, opts, null, ctx) }
+                    val re = around?.let {
+                        poly.forTyped(it.first, if (selected) p1 else null, if (selected) p2 else null,
+                            after, opts, null, ctx)
+                    }
                     val alt = re?.candidates?.filter { !it.equals(around.first, true) || it == re.capitalization }?.take(3).orEmpty()
                     if (re != null && alt.isNotEmpty()) {
                         main.post { if (seq == suggestSeq) { latest = null; showReplacements(around.first, alt, re.autocorrect) } }
+                    } else if (selected) {
+                        main.post { if (seq == suggestSeq) b.clearImmediately() }
                     } else {
                         val next = poly.nextWords(p1, p2, if (more) MAX_SLOTS else 3, opts, ctx)
-                        val phrase = poly.phrase(p1, opts, ctx)
+                        val phrase = poly.phrase(p1, opts, ctx, p2)
                         main.post { if (seq == suggestSeq) { latest = null; showNextSlots(next, phrase) } }
                     }
                 }
@@ -1784,7 +1850,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 android.util.Log.w("MetroWin", "suggestions failed", e)
                 main.post { if (seq == suggestSeq) { latest = null; bar?.setSlots(if (typed.isEmpty()) listOf(null, null, null) else listOf(null, Slot(typed), null)) } }
             }
-          } finally { latch?.countDown() }
+          } finally { pending?.done?.countDown() }
         }
     }
 
@@ -1805,8 +1871,12 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
     }
 
-    @Volatile private var computed: WordSuggestions? = null
-    private var computeLatch: java.util.concurrent.CountDownLatch? = null
+    // Results belong to one request, even when consecutive editors type the same letters.
+    private class Lookup(val seq: Int) {
+        val done = java.util.concurrent.CountDownLatch(1)
+        @Volatile var result: WordSuggestions? = null
+    }
+    private var lookup: Lookup? = null
 
     /** The taps of the letters of [typed], if the word was typed key by key; null otherwise. */
     private fun touchOf(typed: String): List<Map<Char, Float>?>? {
@@ -1826,16 +1896,23 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val slots: List<Slot?>
         val rest: List<String>
         if (r.autocorrect != null) {
-            slots = listOf(Slot(r.typed, literal = true), Slot(r.autocorrect, best = true), others.getOrNull(0)?.let { Slot(it) })
+            slots = listOf(Slot(r.typed, literal = true), Slot(r.autocorrect, best = true, automatic = true), others.getOrNull(0)?.let { Slot(it) })
             rest = others.drop(1)
         } else {
             slots = listOf(others.getOrNull(0)?.let { Slot(it) }, Slot(r.typed, literal = !r.typedIsKnown, best = r.typedIsKnown), others.getOrNull(1)?.let { Slot(it) })
             rest = others.drop(2)
         }
-        // A shortcut of the user's, or "date" / "time", offers its text in the first place.
+        // Only shortcuts expand on Space. Date and time remain tap-only suggestions.
         val locale = currentLayout().locale
-        val special = snippets().expand(r.typed, locale, ::clipText) ?: Snippets.dateOrTime(r.typed, locale)
-        bar?.setSlots(if (special != null) listOf(Slot(special, phrase = true), slots[1], slots[2]) else slots, extras(rest))
+        val expansion = if (field == Field.TEXT && !protectedToken && r.typed != restoredLiteral)
+            snippets().expand(r.typed, locale, ::clipText) else null
+        val special = expansion ?: Snippets.dateOrTime(r.typed, locale)
+        val primary = when {
+            expansion != null -> listOf(Slot(r.typed, literal = true), Slot(expansion, best = true, automatic = true, phrase = true), slots[2])
+            special != null && r.autocorrect == null -> listOf(Slot(special, phrase = true), slots[1], slots[2])
+            else -> slots
+        }
+        bar?.setSlots(primary.map { it?.copy(request = suggestSeq) }, extras(rest).map { it.copy(request = suggestSeq) })
     }
 
     /** The letters typed after an @ that starts a word, when contact names are wanted and allowed; null otherwise. */
@@ -1863,7 +1940,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     /** Alternatives for a word that is already in the text. The first is the one the engine would have chosen. */
     private fun showReplacements(word: String, alt: List<String>, best: String?) {
-        val c = alt.map { Slot(Text.matchCase(word, it, currentLayout().locale), best = it == best, replaces = word) }
+        val c = alt.map { Slot(Text.matchCase(word, it, currentLayout().locale), best = it == best, replaces = word, request = suggestSeq) }
         bar?.setSlots(listOf(c.getOrNull(1), c.getOrNull(0), c.getOrNull(2)))
     }
 
@@ -1888,7 +1965,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         n.getOrNull(0)?.let { shown += it }
         if (left?.undo != true && left?.otp != true) n.getOrNull(1)?.let { shown += it }
         if (phrase == null && emoji == null) n.getOrNull(2)?.let { shown += it }
-        bar?.setSlots(listOf(left, n.getOrNull(0)?.let { Slot(it, best = true) }, right), extras(n.filter { it !in shown }))
+        val primary = listOf(left, n.getOrNull(0)?.let { Slot(it, best = true) }, right)
+        bar?.setSlots(primary.map { it?.copy(request = suggestSeq) },
+            extras(n.filter { it !in shown }).map { it.copy(request = suggestSeq) })
     }
 
     /** A code of 4 to 8 digits copied in the last two minutes (a one-time password): offered on the bar, one tap to type it. */
@@ -1906,18 +1985,27 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     /** The word the cursor is in or at the end of (in text that was already written), with how many of its letters are before and after the cursor. */
     private fun wordAroundCursor(): Triple<String, Int, Int>? {
-        val b = textBefore(30) ?: return null
-        val a = textAfter(30) ?: ""
+        if (hasSelection) {
+            if (field != Field.TEXT || kotlin.math.abs(stickEnd - stickStart) !in 2..48) return null
+            val selected = currentInputConnection?.getSelectedText(0)?.toString() ?: return null
+            if (selected.length !in 2..48 || !selected.all(Text::isWordChar)) return null
+            if (textBefore(1)?.lastOrNull()?.let(Text::isWordChar) == true ||
+                textAfter(1)?.firstOrNull()?.let(Text::isWordChar) == true) return null
+            return Triple(selected, 0, 0)
+        }
+        val b = textBefore(31) ?: return null
+        val a = textAfter(31) ?: ""
         var i = b.length; while (i > 0 && Text.isWordChar(b[i - 1])) i--
         var j = 0; while (j < a.length && Text.isWordChar(a[j])) j++
         val lb = b.length - i
-        if (lb == 0) return null
+        if (lb == 0 || lb == 31 || j == 31) return null
         val w = b.substring(i) + a.substring(0, j)
         return if (w.length >= 2) Triple(w, lb, j) else null
     }
 
     override fun onSlot(slot: Slot) {
         if (phraseEditor != null) return
+        if (slot.request != null && slot.request != suggestSeq) return
         if (slot.japaneseRequest != null &&
             (slot.japaneseRequest != suggestSeq || !japaneseOn() || !romajiInSync())) return
         endVoiceText()
@@ -1929,7 +2017,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
         // A previous language's word may still be visible during an asynchronous lookup.
         if (japaneseOn() && romajiInSync() && !slot.emoji) return
-        if (slot.undo) { backspace(false); return }
+        if (slot.undo) { if (lastCorrection?.typed == slot.text) backspace(false); return }
         if (slot.otp) { ic.commitText(slot.text, 1); latest = null; refreshContext(); updateSuggestions(); return }
         if (slot.translated) { applyLiveTranslation(slot.text); return }
         if (slot.contact) {
@@ -1940,7 +2028,12 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (slot.replaces != null && !slot.emoji) {
             // A word already in the text: the one the cursor is in or at the end of is swapped for the choice.
             val around = wordAroundCursor()
-            if (around != null && around.first == slot.replaces) { ic.deleteSurroundingText(around.second, around.third); ic.commitText(slot.text, 1) }
+            if (around != null && around.first == slot.replaces) {
+                ic.beginBatchEdit()
+                try {
+                    if (hasSelection || ic.deleteSurroundingText(around.second, around.third)) ic.commitText(slot.text, 1)
+                } finally { ic.endBatchEdit() }
+            }
             latest = null; refreshContext(); updateSuggestions()
             return
         }
@@ -1978,13 +2071,16 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         meterWritten(text)
         autoSpace = true
         lastCorrection = null
-        text.split(' ').filter { it.isNotEmpty() }.forEach { learn(it) }
+        if (!protectedToken) text.split(' ').filter { it.isNotEmpty() }.forEach { learn(it) }
+        protectedToken = false
+        restoredLiteral = null
         latest = null
         refreshContext(); updateShiftFromCursor(); updateSuggestions()
     }
 
     /** Held on a suggestion: the word typed is added to the dictionary; any other is forgotten if the keyboard had learned it. */
     override fun onSlotLong(slot: Slot) {
+        if (slot.request != null && slot.request != suggestSeq) return
         if (slot.japaneseRequest != null || slot.emoji || slot.otp || slot.undo || slot.translated || slot.phrase) return
         val word = (slot.replaces ?: slot.text).lowercase()
         val engines = cachedEngines().ifEmpty { listOfNotNull(engine) }

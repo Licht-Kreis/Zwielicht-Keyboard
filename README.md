@@ -34,6 +34,10 @@ Already using MetroWin? The two keyboards install side by side and keep separate
 
 **Suggestions** combine up to four active languages. Swipe sideways through as many as twelve candidates, tap a correction or keep your spelling. Swipe across the letters to type a word, hold a key for accents and symbols, or type `:dog` to find an emoji.
 
+An **underline** in the strip shows the correction or shortcut that Space will insert. Tap the original spelling to keep it, or press Backspace immediately after a correction to undo it. Pressing Space again keeps the restored word even with learning off.
+
+Select a single word to see alternatives. Tap one to replace just that word. The keyboard leaves partial words and multi-word selections alone.
+
 | Try this | What happens |
 | --- | --- |
 | Hold Space and slide to a tool | **SpaceTask** opens it when you lift your thumb. |

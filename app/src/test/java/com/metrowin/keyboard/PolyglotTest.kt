@@ -113,4 +113,11 @@ class PolyglotTest {
         val poly = Polyglot(listOf(en), 0)
         assertEquals("house", poly.forTyped("hous", "the", null, null, opts, null, emptyList()).autocorrect)
     }
+
+    @Test fun contextualSpanishBeatsEnglishFallback() {
+        val english = engine("en", "en_US", Locale.ENGLISH, "a 100\nthe 100\nin 100\non 100\nat 100\nto 100")
+        val spanish = engine("es", "es_MX", Locale.forLanguageTag("es-MX"), "días 1",
+            NextWordSeed(mapOf("buenos" to listOf("días" to 500))))
+        assertEquals("días", Polyglot(listOf(english, spanish)).nextWords("buenos", null, 3, opts, emptyList()).first())
+    }
 }

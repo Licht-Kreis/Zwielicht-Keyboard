@@ -18,16 +18,17 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
     private val locale: Locale = engines.getOrNull(home)?.layout?.locale ?: Locale.getDefault()
 
     /** How likely each language is for the text with these [recent] words (oldest first); the numbers add up to 1. */
-    fun weights(recent: List<String>): DoubleArray {
+    fun weights(recent: List<String>, personal: Boolean = true): DoubleArray {
         val n = engines.size
         if (n <= 1) return DoubleArray(n) { 1.0 }
         val scores = DoubleArray(n)
-        recent.takeLast(WINDOW).forEachIndexed { k, word ->
-            val age = recent.takeLast(WINDOW).size - 1 - k
+        val window = recent.takeLast(WINDOW)
+        window.forEachIndexed { k, word ->
+            val age = window.size - 1 - k
             val weight = Math.pow(DECAY, age.toDouble())
             for (i in 0 until n) {
                 val e = engines[i]
-                val count = e.dictionary.frequency(word) + e.user.count(word) * USER_COUNT
+                val count = e.dictionary.frequency(word) + (if (personal) e.user.count(word) * USER_COUNT else 0)
                 scores[i] += weight * ln((count + 0.5) / (e.dictionary.totalFrequency + 1.0))
             }
         }
@@ -44,7 +45,7 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
 
     fun forTyped(typed: String, previous: String?, before: String?, after: String?, o: SuggestOptions, touch: List<Touch?>?, recent: List<String>): WordSuggestions {
         if (engines.size == 1) return engines[0].suggester.forTyped(typed, previous, o, touch, before, after)
-        val w = weights(recent)
+        val w = weights(recent, o.usePersonal)
         val rs = engines.map { it.suggester.forTyped(typed, previous, o, touch, before, after) }
         val known = rs.any { it.typedIsKnown }
         val merged = LinkedHashMap<String, Double>()
@@ -122,14 +123,15 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
     /** The likely next words over all the languages, the likelier languages first. */
     fun nextWords(previous: String?, before: String?, limit: Int, o: SuggestOptions, recent: List<String>): List<String> {
         if (engines.size == 1) return engines[0].suggester.nextWords(previous, before, limit, o)
-        val w = weights(recent)
-        val mix = HashMap<String, Double>()
+        val w = weights(recent, o.usePersonal)
+        val mix = LinkedHashMap<String, Double>()
         val owners = HashMap<String, Pair<Int, Double>>()
         val dominant = w.indices.maxByOrNull { w[it] } ?: home
         engines.forEachIndexed { i, e ->
             val own = e.suggester.nextWordsScored(previous, before, limit * 2, o)
-            own.forEachIndexed { rank, (word, _) ->
-                val score = (own.size - rank).toDouble() * w[i]
+            // A language should not win just because it returned more candidates.
+            own.forEachIndexed { rank, (word, logProbability) ->
+                val score = w[i] * (0.75 * exp(logProbability) + 0.25 / (rank + 1))
                 mix.merge(word, score) { a, b -> a + b }
                 if (score > (owners[word]?.second ?: Double.NEGATIVE_INFINITY)) owners[word] = i to score
             }
@@ -140,7 +142,10 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
         }
     }
 
-    fun phrase(previous: String?, o: SuggestOptions, recent: List<String>): String? = engines.getOrNull(likely(recent))?.suggester?.phrase(previous, o)
+    fun phrase(previous: String?, o: SuggestOptions, recent: List<String>, before: String? = null): String? {
+        if (!o.usePersonal || !o.phrases) return null
+        return engines.getOrNull(likely(recent))?.suggester?.phrase(previous, o, before)
+    }
 
     /** The engine a typed word is learned by: one that knows it, the likelier language first; else the likeliest language. */
     fun learnTarget(word: String, recent: List<String>): LanguageEngine? {
