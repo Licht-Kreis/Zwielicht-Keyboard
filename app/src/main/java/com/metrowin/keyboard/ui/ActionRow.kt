@@ -162,8 +162,8 @@ class ActionRow(context: Context) : HorizontalScrollView(context) {
     }
 
     fun setColors(c: KeyboardColors) {
-        setBackgroundColor(c.bar)
-        content.setBackgroundColor(c.bar)
+        background = c.surface(c.stripTint)
+        content.setBackgroundColor(0)
         buttons.forEach { it.colors = c; it.invalidate() }
     }
 

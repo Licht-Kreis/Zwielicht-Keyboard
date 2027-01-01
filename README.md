@@ -102,6 +102,8 @@ The keyboard keeps the same touch targets when you change themes. On a wide disp
 
 Open **Appearance** and set **Keyboard background** and **Settings background** independently. Both offer **None**, **Static** and **Animated**. The keyboard starts plain. The settings app starts animated.
 
+A single scene runs behind the suggestions, keys and tools. Open Clipboard, Edit, Quick, emoji or GIFs to see the same background continue. Fluent uses translucent gradients and fine edges on its keys and suggestion strip. The effect only uses the keyboard’s own colours and artwork.
+
 | Metro · Live tiles | Fluent · Silk |
 | :---: | :---: |
 | ![Blue tiles behind Metro keys](docs/screenshots/metro-static.png) | ![Overlapping silk folds behind Fluent keys](docs/screenshots/fluent-static.png) |
@@ -151,7 +153,9 @@ Choose the synthesised click, Android sounds or your own audio. Assign different
 | ![Clipboard history with a masked sample code, link and note](docs/screenshots/clipboard.png) | ![Editing panel with selection and clipboard commands](docs/screenshots/edit.png) |
 
 - **Clipboard** keeps text and pictures, with search, tags, pins and expiry controls. Recognised codes, IBANs and long card-like numbers show only their ending in previews. Hold a card to reveal it. Masking changes the preview only.
-- **Editing** puts undo, redo, selection and quick settings in reach. Tap the pencil beside the clipboard filters to open Edit, or the clipboard in Edit to go back. Android handles selections by default. To add the keyboard’s icon row, choose **Typing → Editing row above the keys**.
+- **Editing** puts Undo, Redo, Cut, Copy and Paste in the first row on most phones. Scroll down for cursor movement and modifier keys. The layout adjusts to the width and text size.
+- **Quick** shows switches for typing preferences and arrows for controls that cycle through options. The **This app only** heading separates the current app’s overrides from general preferences.
+- **Panel shortcuts** let you switch tools. Tap the pencil beside the clipboard filters to open Edit, or the clipboard in Edit to go back. Android handles selections by default. To add the keyboard’s icon row, choose **Typing → Editing row above the keys**.
 - **Emoji and GIFs** have searchable panels. Scroll through emoji categories, or search a local GIF folder or a configured provider while the keyboard stays available.
 - **Translation** works with selected text, the field or the clipboard. Review the result before replacing, inserting or copying it.
 

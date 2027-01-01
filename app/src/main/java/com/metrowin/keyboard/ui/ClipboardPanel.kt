@@ -124,7 +124,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
     fun setColors(c: KeyboardColors) {
         if (colors == c) return
         colors = c
-        setBackgroundColor(c.background)
+        setBackgroundColor(c.panelTint)
         title.setTextColor(c.text); empty.setTextColor(c.subtle)
         listOf(back, editBtn, searchBtn, selectBtn, add, clear, joinBtn, pasteBtn).forEach { it.colors = c; it.invalidate() }
         adapter.notifyDataSetChanged(); rebuildChips()
@@ -218,7 +218,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
             val c = colors
             val on = item.id in selected
             h.card.background = GradientDrawable().apply {
-                setColor(c?.key ?: 0x33FFFFFF); cornerRadius = dp(c?.cornerDp ?: 4f).coerceAtLeast(dp(4f))
+                setColor(c?.tileTint ?: 0x33FFFFFF); cornerRadius = dp(c?.cornerDp ?: 4f).coerceAtLeast(dp(4f))
                 if ((item.pinned || on) && c != null) setStroke(dp(if (on) 3f else 2f).toInt(), c.accent)
             }
             h.text.setTextColor(c?.text ?: 0xFFFFFFFF.toInt())
@@ -312,7 +312,7 @@ class ClipResults(context: Context) : FrameLayout(context) {
         empty.visibility = View.GONE
     }
 
-    fun setColors(c: KeyboardColors) { colors = c; setBackgroundColor(c.background); empty.setTextColor(c.subtle); adapter.notifyDataSetChanged() }
+    fun setColors(c: KeyboardColors) { colors = c; setBackgroundColor(c.panelTint); empty.setTextColor(c.subtle); adapter.notifyDataSetChanged() }
 
     fun setResults(results: List<ClipItem>, none: Boolean) {
         items = results
@@ -333,6 +333,6 @@ class MiniField(context: Context) : FrameLayout(context) {
         addView(android.widget.ScrollView(context).apply { addView(box) }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    fun setColors(c: KeyboardColors) { setBackgroundColor(c.background); label.setTextColor(c.accentInk); text.setTextColor(c.text) }
+    fun setColors(c: KeyboardColors) { setBackgroundColor(c.panelTint); label.setTextColor(c.accentInk); text.setTextColor(c.text) }
     fun show(prompt: String, value: String) { label.text = prompt; text.text = value + "▏" }
 }

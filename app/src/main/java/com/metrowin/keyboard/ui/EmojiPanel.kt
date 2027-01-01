@@ -147,7 +147,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     fun setColors(c: KeyboardColors) {
         if (colors == c) return
         colors = c
-        setBackgroundColor(c.background)
+        setBackgroundColor(c.panelTint)
         back.colors = c; search.colors = c; delete.colors = c
         tabViews.values.forEach { it.colors = c; it.invalidate() }
         back.invalidate(); search.invalidate(); delete.invalidate(); adapter.notifyDataSetChanged()
@@ -302,7 +302,7 @@ class EmojiResults(context: Context) : FrameLayout(context) {
         empty.visibility = View.GONE
     }
 
-    fun setColors(c: KeyboardColors) { colors = c; setBackgroundColor(c.background); empty.setTextColor(c.subtle); adapter.notifyDataSetChanged() }
+    fun setColors(c: KeyboardColors) { colors = c; setBackgroundColor(c.panelTint); empty.setTextColor(c.subtle); adapter.notifyDataSetChanged() }
 
     /** [none] is true when the user has typed something and nothing matches, to say so instead of showing an empty strip. */
     fun setResults(results: List<String>, none: Boolean) {

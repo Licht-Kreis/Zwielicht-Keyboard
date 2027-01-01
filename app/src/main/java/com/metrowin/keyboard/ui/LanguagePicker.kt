@@ -24,7 +24,7 @@ internal class LanguagePicker(
     init {
         orientation = VERTICAL
         isClickable = true
-        setBackgroundColor(c.background)
+        setBackgroundColor(c.panelTint)
         val header = LinearLayout(context)
         header.addView(TextView(context).apply {
             text = title

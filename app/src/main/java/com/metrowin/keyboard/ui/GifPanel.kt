@@ -77,7 +77,7 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
     fun setColors(c: KeyboardColors) {
         if (colors == c) return
         colors = c
-        setBackgroundColor(c.background)
+        setBackgroundColor(c.panelTint)
         back.colors = c; search.colors = c; back.invalidate(); search.invalidate()
         message.setTextColor(c.subtle)
         rebuildChips()

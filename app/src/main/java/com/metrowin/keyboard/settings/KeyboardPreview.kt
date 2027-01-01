@@ -80,8 +80,7 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
         val app = KeyboardApp.of(context)
         val p = app.prefs
         val layout = app.layouts.get(p.currentLanguage ?: p.languages.first()) ?: app.layouts.forLanguage(java.util.Locale.getDefault().language)
-        val colors = KeyboardTheme.resolve(context, p, KeyboardTheme.isSystemDark(context), null, if (p.usePictureAccent && p.imageBackground) p.pictureAccent else 0)
-        kb.setColors(colors)
+        val palette = KeyboardTheme.resolve(context, p, KeyboardTheme.isSystemDark(context), null, if (p.usePictureAccent && p.imageBackground) p.pictureAccent else 0)
         val file = BackgroundImage.file(context)
         val stamp = if (p.imageBackground && !p.highContrast) file.lastModified().takeIf { it > 0L } else null
         if (requested != stamp) {
@@ -102,7 +101,10 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
                 }
             }
         }
-        kb.setBackgroundImage(picture, p.imageDim, if (loading) com.metrowin.keyboard.theme.BackdropMode.NONE else p.keyboardBackdrop)
+        val mode = p.keyboardBackdrop.effective(palette, loading || picture != null)
+        val colors = palette.copy(scene = mode != com.metrowin.keyboard.theme.BackdropMode.NONE)
+        kb.setColors(colors)
+        kb.setBackgroundImage(picture, p.imageDim, mode, kb.parent as android.view.View)
         val land = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val separate = land && p.separateLand
         val width = if (separate) p.keyboardWidthLand else p.keyboardWidth

@@ -320,9 +320,15 @@ class KeyboardView(context: Context) : View(context) {
 
     fun setPage(p: KeyboardPage) { if (page !== p) clearEffects(); page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
     private var backdrop: ArchiveBackdrop? = null
+    private val glassMatrix = android.graphics.Matrix()
+    private var letterGlass: android.graphics.Shader? = null
+    private var specialGlass: android.graphics.Shader? = null
     fun setColors(c: KeyboardColors) {
         if (colors == c) return
         colors = c
+        val acrylic = c.fluent && !c.highContrast
+        letterGlass = if (acrylic) c.keyGlass(c.tileTint) else null
+        specialGlass = if (acrylic) c.keyGlass(if (c.scene) ColorMath.withAlpha(c.special, 167) else c.special) else null
         invalidate()
     }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
@@ -360,7 +366,7 @@ class KeyboardView(context: Context) : View(context) {
             if (current != null && host.background === current) host.background = null
             backdrop = null
         } else if (current == null || current.mode != effective || current.palette != c || host.background !== current) {
-            backdrop = ArchiveBackdrop(c, effective, resources.displayMetrics.density, this)
+            backdrop = ArchiveBackdrop(c, effective, resources.displayMetrics.density, host)
             host.background = backdrop
         }
         invalidate()
@@ -797,12 +803,24 @@ class KeyboardView(context: Context) : View(context) {
         else rect.set(k.left, k.top, k.right, k.bottom)
         if (c.fluent && !contrast && !pressed) {
             // Shallow lower rim. The actual layout and all touch targets stay unchanged.
-            keyPaint.color = if (c.dark) 0x66000000 else 0x36131b33
+            keyPaint.color = if (c.dark) 0x32000000 else 0x22131b33
             canvas.drawRoundRect(rect, corner, corner, keyPaint)
             rect.bottom -= dp(1.4f)
         }
-        keyPaint.color = fill
+        val glass = when {
+            pressed || isEnter || shiftOn || contrast -> null
+            k.special -> specialGlass
+            else -> letterGlass
+        }
+        keyPaint.color = if (glass == null) fill else android.graphics.Color.WHITE
+        if (glass != null) {
+            glassMatrix.setScale(1f, rect.height())
+            glassMatrix.postTranslate(0f, rect.top)
+            glass.setLocalMatrix(glassMatrix)
+            keyPaint.shader = glass
+        }
         canvas.drawRoundRect(rect, corner, corner, keyPaint)
+        keyPaint.shader = null
         if (c.fluent && !contrast && !pressed && rect.width() > 2f * corner) {
             // Fine top edge picks up light while leaving the centre of each key quiet.
             keyPaint.color = if (c.dark) 0x22ffffff else 0xaaffffff.toInt()
@@ -1269,12 +1287,11 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    // The IME container stays attached when a tool panel replaces the keys. Stop its
-    // backdrop while covered and explicitly invalidate it when the keys come back.
+    // A shared scene follows the input root, which remains visible while a tool replaces the keys.
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         if (!isVisible) clearEffects() else invalidate()
-        backdrop?.setVisible(isVisible, false)
+        if (background === backdrop) backdrop?.setVisible(isVisible, false)
     }
 
     override fun onDetachedFromWindow() {

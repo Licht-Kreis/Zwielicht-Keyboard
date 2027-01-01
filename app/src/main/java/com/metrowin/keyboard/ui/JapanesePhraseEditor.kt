@@ -35,7 +35,7 @@ internal class JapanesePhraseEditor(
     private val pad = ctx.dp(12f).roundToInt()
     private val chips = LinearLayout(ctx)
     private val preview = HorizontalScrollView(ctx).apply {
-        setBackgroundColor(palette.bar)
+        setBackgroundColor(palette.stripTint)
         addView(chips, FrameLayout.LayoutParams(wrap, full))
         isHorizontalScrollBarEnabled = false
     }
@@ -84,9 +84,9 @@ internal class JapanesePhraseEditor(
         row.visibility = View.GONE
         parent.addView(preview, 0, LinearLayout.LayoutParams(full, height))
         body.orientation = LinearLayout.VERTICAL
-        body.setBackgroundColor(palette.background)
+        body.setBackgroundColor(palette.panelTint)
         body.isClickable = true
-        controls.setBackgroundColor(palette.bar)
+        controls.setBackgroundColor(palette.stripTint)
         confirm.setBackgroundColor(palette.accent)
         confirm.setTextColor(palette.onAccent)
         body.addView(controls, LinearLayout.LayoutParams(full, touch))

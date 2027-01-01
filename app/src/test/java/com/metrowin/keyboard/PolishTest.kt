@@ -55,7 +55,7 @@ class PolishTest {
         for (style in listOf("metro", "fluent")) {
             val prefix = style + if (wide) "-fold" else "-phone"
             app.prefs.sp.edit().clear().putString(K.LANGUAGES, "en,es,ja").putString(K.CURRENT_LANGUAGE, "en")
-                .putString(K.THEME_STYLE, style).putString(K.THEME_MODE, "dark").putBoolean(K.MIC_BUTTON, true)
+                .putString(K.KEYBOARD_BACKDROP, "animated").putString(K.THEME_STYLE, style).putString(K.THEME_MODE, "dark").putBoolean(K.MIC_BUTTON, true)
                 .putString(K.SPLIT_MODE, if (wide) "on" else "off").putLong(K.UPDATE_LAST, System.currentTimeMillis()).commit()
             val ctl = Robolectric.buildService(TestIME::class.java).create()
             try {
@@ -69,6 +69,12 @@ class PolishTest {
                 ime.onStartInputView(info, false)
                 idle()
                 val h = capture(root, prefix)
+                val scene = root.background as ArchiveBackdrop
+                assertTrue(scene.palette.scene)
+                assertEquals(root.height, scene.bounds.height())
+                assertNull(ime.keyboardView!!.background)
+                ShadowLooper.idleMainLooper(2400, TimeUnit.MILLISECONDS)
+                capture(root, "$prefix-open")
                 ime.onUpdateSelection(0, 0, 0, 3, -1, -1)
                 idle()
                 val row = descendants(root).filterIsInstance<ActionRow>().single()
@@ -105,14 +111,31 @@ class PolishTest {
                 idle()
                 capture(root, "$prefix-edit")
                 val edit = descendants(root).filterIsInstance<EditPanel>().single()
+                assertSame(scene, root.background)
+                assertTrue(scene.isVisible)
+                checkLabels(edit)
+                descendants(edit).single { it.contentDescription == app.getString(R.string.edit_tab_quick) }.performClick()
+                capture(root, "$prefix-quick")
+                checkLabels(edit)
+                val header = descendants(edit).filterIsInstance<TextView>().single { it.text == app.getString(R.string.q_this_app) }
+                assertTrue(header.width > root.width * .85)
+                assertFalse(header.isClickable)
                 descendants(edit).single { it.contentDescription == app.getString(R.string.screen_clipboard) }.performClick()
                 idle()
                 capture(root, "$prefix-clips")
                 val clips = descendants(root).filterIsInstance<ClipboardPanel>().single()
                 assertEquals(View.VISIBLE, clips.visibility)
+                assertSame(scene, root.background)
+                assertTrue(scene.isVisible)
                 descendants(clips).single { it.contentDescription == app.getString(R.string.st_edit) }.performClick()
                 idle()
                 assertEquals(View.VISIBLE, edit.visibility)
+                ime.onTool(Tool.EMOJI)
+                idle()
+                capture(root, "$prefix-emoji")
+                assertSame(scene, root.background)
+                assertTrue(scene.isVisible)
+                assertEquals(View.VISIBLE, descendants(root).filterIsInstance<EmojiPanel>().single().visibility)
             } finally { ctl.destroy() }
         }
     }
@@ -230,5 +253,46 @@ class PolishTest {
             assertEquals(listOf(KeyType.SYMBOLS, KeyType.LANGUAGE, KeyType.EMOJI), page.rows.last().take(3).map { it.type })
             assertFalse(KeyboardBuilder.letters(layout, false, true, false, true, split).keys.any { it.type == KeyType.LANGUAGE })
         }
+    }
+
+    private fun checkLabels(panel: EditPanel) {
+        val labels = descendants(panel).filterIsInstance<TextView>()
+        assertTrue(labels.isNotEmpty())
+        for (label in labels) {
+            val layout = label.layout
+            assertTrue("Clipped: " + label.text, layout.height + label.paddingTop + label.paddingBottom <= label.height)
+            assertTrue(label.width > 0)
+            if (label.isClickable) assertTrue(label.height >= label.dp(48).toInt())
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun largeLabelsSurviveResizingAndSwitchingTabs() {
+        val prefs = app.prefs
+        val config = android.content.res.Configuration(app.resources.configuration).apply { fontScale = 1.4f }
+        val ctx = app.createConfigurationContext(config)
+        val panel = EditPanel(ctx)
+        val actions = mutableListOf<String>()
+        panel.listener = object : EditPanel.Listener {
+            override fun onBack() {}
+            override fun stateOf(id: String) = false
+            override fun labelOf(id: String) = if (id == "profile") "Profile: a very long profile name" else null
+            override fun onAction(id: String) { actions += id }
+        }
+        panel.setColors(com.metrowin.keyboard.theme.KeyboardTheme.resolve(ctx, prefs, true, null))
+        panel.open()
+        for (page in listOf(R.string.edit_tab_edit, R.string.edit_tab_quick)) {
+            descendants(panel).single { it.contentDescription == app.getString(page) }.performClick()
+            for (width in listOf(320, 820, 360)) {
+                panel.measure(View.MeasureSpec.makeMeasureSpec(panel.dp(width).toInt(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(panel.dp(240).toInt(), View.MeasureSpec.EXACTLY))
+                panel.layout(0, 0, panel.measuredWidth, panel.measuredHeight)
+                checkLabels(panel)
+                val cells = descendants(panel).filterIsInstance<TextView>().filter { it.isClickable }
+                assertEquals(if (page == R.string.edit_tab_edit) 28 else 13, cells.size)
+            }
+        }
+        descendants(panel).filterIsInstance<TextView>().single { it.text == app.getString(R.string.q_suggestions) }.performClick()
+        assertEquals(listOf("suggestions"), actions)
     }
 }

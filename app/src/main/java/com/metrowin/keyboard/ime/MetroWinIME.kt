@@ -28,6 +28,7 @@ import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.metrowin.keyboard.ui.appear
+import com.metrowin.keyboard.ui.stripTint
 import com.metrowin.keyboard.AppRules
 import com.metrowin.keyboard.K
 import com.metrowin.keyboard.KeyboardApp
@@ -700,15 +701,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private fun applyAll() {
         val kb = keyboard ?: return
         val picture = if (prefs.usePictureAccent && prefs.imageBackground) prefs.pictureAccent else 0
-        val c = KeyboardTheme.resolve(this, prefs, KeyboardTheme.isSystemDark(this), if (prefs.adaptiveColor) AdaptiveColor.color else null, picture)
+        val palette = KeyboardTheme.resolve(this, prefs, KeyboardTheme.isSystemDark(this), if (prefs.adaptiveColor) AdaptiveColor.color else null, picture)
+        val photo = if (palette.highContrast) null else backgroundBitmap()
+        val mode = prefs.keyboardBackdrop.effective(palette, photo != null)
+        val c = palette.copy(scene = mode != com.metrowin.keyboard.theme.BackdropMode.NONE)
         if (colors != c) closeJapanesePanel()
         colors = c
         japaneseExpand?.colors = c
-        phraseButton?.setBackgroundColor(c.bar)
+        phraseButton?.setBackgroundColor(c.stripTint)
         phraseButton?.setTextColor(c.text)
         kb.setColors(c); bar?.setColors(c); emoji?.setColors(c); emojiResults?.setColors(c); clipResults?.setColors(c); miniField?.setColors(c); clipboardPanel?.setColors(c); gifPanel?.setColors(c); translatePanel?.setColors(c); tutorialPanel?.setColors(c)
-        root?.setBackgroundColor(c.background)
-        kb.setBackgroundImage(if (c.highContrast) null else backgroundBitmap(), prefs.imageDim, prefs.keyboardBackdrop, frame ?: kb)
+        kb.setBackgroundImage(photo, prefs.imageDim, mode, root ?: kb)
+        if (!c.scene) root?.setBackgroundColor(c.background)
         val land = isLandscape()
         val sep = prefs.separateLand && land
         // One hand: the keys shrink to one side of the screen. A height set for this app wins over the general one.
@@ -920,6 +924,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val view = picker ?: return
         picker = null
         frame?.removeView(view)
+        if (panel == Panel.NONE && japanesePanel == null) keyboard?.visibility = View.VISIBLE
         keyboard?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
@@ -948,6 +953,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             }
         }
         picker = view
+        kb.visibility = View.INVISIBLE
         kb.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         frame?.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }

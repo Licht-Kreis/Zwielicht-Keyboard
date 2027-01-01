@@ -170,7 +170,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
     fun setColors(c: KeyboardColors) {
         if (colors == c) return
         colors = c
-        setBackgroundColor(c.background)
+        setBackgroundColor(c.panelTint)
         listOf(back, swap, historyBtn).forEach { it.colors = c; it.invalidate() }
         srcBtn.setTextColor(c.text); tgtBtn.setTextColor(c.accentInk)
         sourceCard.background = card(c, false); resultCard.background = card(c, true)

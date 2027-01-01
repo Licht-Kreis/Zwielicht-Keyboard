@@ -22,7 +22,7 @@ internal class JapaneseExpandButton(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val c = colors ?: return
-        canvas.drawColor(if (isPressed) c.keyPressed else c.bar)
+        canvas.drawColor(if (isPressed) c.keyPressed else c.stripTint)
         line.color = if (isSelected) c.accentInk else c.text
         line.strokeWidth = 2f * resources.displayMetrics.density
         val x = width / 2f
@@ -50,7 +50,7 @@ internal class JapaneseCandidatePanel(
     private val seen = HashSet<Pair<String, Int>>()
 
     init {
-        setBackgroundColor(colors.background)
+        setBackgroundColor(colors.panelTint)
         addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         isClickable = true
     }

@@ -35,6 +35,7 @@ data class KeyboardColors(
     val strokeDp: Float,
     val translucent: Boolean,
     val highContrast: Boolean = false,
+    val scene: Boolean = false,
 ) {
     val fluent get() = style == ThemeStyle.FLUENT
     val accentInk = com.metrowin.keyboard.ui.CompassScale.accent(

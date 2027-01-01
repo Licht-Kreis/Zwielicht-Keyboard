@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Keyboard surfaces and tools
+
+- Continue the Metro and Fluent backgrounds through the suggestion bar, tool panels and Appearance preview. All visible sections share one scene.
+- Add translucent shading to Fluent keys and the suggestion strip, with a flat high-contrast fallback.
+- Group editing actions and show switch states in Quick. Separate app overrides with a full-width heading. Resize rows for wrapped labels and adapt the column count when the screen width or font size changes.
+- Cancel held edit commands when scrolling or leaving a button. Support accessibility clicks and announce switch states.
+
 ### Typing and suggestions
 
 - Catch swapped first letters while preserving mixed-case names, short acronyms and hashtag text.

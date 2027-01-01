@@ -184,6 +184,7 @@ class SuggestionBar(context: Context) : View(context) {
     fun setColors(c: KeyboardColors) {
         if (colors == c) return
         colors = c
+        background = c.surface(c.stripTint)
         if (c.highContrast) stopVoiceAnim() else if (voiceActive) startVoiceAnim()
         invalidate()
     }
@@ -841,7 +842,10 @@ class SuggestionBar(context: Context) : View(context) {
 
     /** Draws the existing suggestion bar unchanged. During the compass transition it cross-fades underneath the HUD. */
     private fun drawStandardBar(canvas: Canvas, c: KeyboardColors) {
-        canvas.drawColor(c.bar)
+        if (c.fluent && !c.highContrast) {
+            fill.color = c.stroke
+            canvas.drawRect(0f, height - dp(.7f), width.toFloat(), height.toFloat(), fill)
+        }
         val h = height.toFloat()
         if (collapsed) {
             fill.color = ColorMath.withAlpha(c.text, 0x70)

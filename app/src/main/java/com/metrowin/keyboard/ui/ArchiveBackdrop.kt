@@ -17,7 +17,7 @@ internal class ArchiveBackdrop(
     val palette: KeyboardColors,
     val mode: BackdropMode,
     private val density: Float,
-    private val keys: View? = null
+    private val inputHost: View? = null
 ) : Drawable() {
     private val ease = PathInterpolator(.42f, 0f, .58f, 1f)
     private var scene: Scene? = null
@@ -26,14 +26,14 @@ internal class ArchiveBackdrop(
     private var pending = false
     private val tick = Runnable {
         pending = false
-        if (isVisible && (keys == null || keys.visibility == View.VISIBLE)) invalidateSelf()
+        if (isVisible && (inputHost == null || inputHost.visibility == View.VISIBLE)) invalidateSelf()
     }
 
     override fun onBoundsChange(bounds: Rect) {
         scene = if (bounds.isEmpty) null else {
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
-            if (palette.fluent) ArchiveLight(w, h, palette.dark, density, keys != null)
+            if (palette.fluent) ArchiveLight(w, h, palette.dark, density, inputHost != null)
             else TilePanorama(w, h, palette.dark, density)
         }
     }
@@ -49,7 +49,7 @@ internal class ArchiveBackdrop(
     }
 
     override fun draw(canvas: Canvas) {
-        if (!isVisible || keys != null && keys.visibility != View.VISIBLE) return
+        if (!isVisible || inputHost != null && inputHost.visibility != View.VISIBLE) return
         val moves = mode == BackdropMode.ANIMATED && ValueAnimator.areAnimatorsEnabled()
         val now = SystemClock.uptimeMillis()
         if (origin < 0 && moves) origin = now
@@ -59,7 +59,7 @@ internal class ArchiveBackdrop(
         if (moves && !pending && host.isAttachedToWindow && host.isShown && host.getLocalVisibleRect(visible)) {
             pending = true
             val gap = scene?.pauseMs(elapsed) ?: 0L
-            scheduleSelf(tick, now + maxOf(gap, if (keys != null) 50L else 33L))
+            scheduleSelf(tick, now + maxOf(gap, if (inputHost != null) 50L else 33L))
         }
     }
 
