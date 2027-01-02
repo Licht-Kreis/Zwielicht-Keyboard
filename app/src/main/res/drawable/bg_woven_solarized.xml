@@ -1,0 +1,8 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#FF03232D" android:endColor="#FF093E4F" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/launcher_weave" />
+</layer-list>

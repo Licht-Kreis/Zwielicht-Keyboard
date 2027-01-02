@@ -1,0 +1,8 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="315" android:startColor="#F2FFF6" android:endColor="#ABE3C6" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/launcher_dots" />
+</layer-list>

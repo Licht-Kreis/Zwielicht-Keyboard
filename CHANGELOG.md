@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Launcher icons
+
+- Choose a home screen icon in Appearance. Keep the original black keyboard or try 33 new designs, including woven and halftone finishes. Each design includes a monochrome layer for supported launchers.
+- Android may remove an existing pinned shortcut during this upgrade or when switching icons. You can add it again from the app drawer.
+
 ### Prediction quality and performance
 
 - Protect uppercase abbreviations from aggressive replacements and use a higher confidence threshold for ambiguous taps. Keep internal letter swaps and repeated endings eligible for correction.

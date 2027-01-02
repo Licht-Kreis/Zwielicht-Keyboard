@@ -343,7 +343,21 @@ class AppearanceFragment : BaseFragment(R.xml.prefs_appearance, R.string.screen_
         background({ BackgroundImage.save(ctx, uri) }) { ok -> toast(if (ok) R.string.picture_saved else R.string.picture_failed) }
     }
 
+    internal fun refreshIcon() {
+        val c = requireContext()
+        val current = LauncherIcons(c).current()
+        findPreference<Preference>("launcher_icon")?.apply {
+            summary = current.description(c)
+            setIcon(current.image)
+        }
+    }
+
     override fun setup() {
+        refreshIcon()
+        click("launcher_icon") {
+            if (childFragmentManager.findFragmentByTag("icons") == null)
+                IconPicker().show(childFragmentManager, "icons")
+        }
         fun updateControls(changed: String? = null, value: Any? = null) {
             val prefs = app.prefs
             val rgb = if (changed == K.KEY_RGB) value as String else prefs.keyRgb

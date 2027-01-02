@@ -94,6 +94,10 @@ For longer sentences, open **文節**. Move a phrase boundary by one syllable, c
   <img src="docs/screenshots/settings-dark-wide.png" width="67%" alt="Two columns of settings on a wide screen">
 </p>
 
+**Appearance → App icon** lets you choose from 34 home screen icons. Pick a design and tap **Apply**. Choose **Essentials → Zwielicht** to restore the original. The choice stays on this device and is independent of your keyboard theme and backup. Launchers may briefly cache the old icon or use system colours when themed icons are enabled. If a pinned home screen shortcut disappears, add the new icon from the app drawer.
+
+The palette and finish options take inspiration from [Twine](https://github.com/msasikanth/twine). The keyboard and glint artwork is drawn for Zwielicht.
+
 **Appearance** shows a live preview. Choose one of 20 accents, enter a custom colour or sample a background picture. Fluent also supports Android wallpaper colours on Android 12 and later. Follow the system, schedule dark hours or choose light or dark manually. Pure black and high contrast are available in both themes.
 
 The keyboard keeps the same touch targets when you change themes. On a wide display, Fluent puts setup and personalisation beside typing tools and management. The split keyboard has its own independent setting.
