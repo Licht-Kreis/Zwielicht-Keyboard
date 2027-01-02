@@ -67,16 +67,24 @@ internal class LauncherIcons(c: Context) {
             val active = launcherIcons.filter(::enabled)
             val changes = listOfNotNull(target.takeUnless { it in active }) + (active - target)
             if (changes.isEmpty()) return true
-            fun state(icon: LauncherIcon) = if (icon == target) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             if (Build.VERSION.SDK_INT >= 33) {
                 pm.setComponentEnabledSettings(changes.map {
-                    PackageManager.ComponentEnabledSetting(components.getValue(it), state(it), PackageManager.DONT_KILL_APP)
+                    PackageManager.ComponentEnabledSetting(
+                        components.getValue(it),
+                        if (it == target) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
                 })
             } else {
                 // Always enable the destination first. If interrupted, a launcher is still available.
                 changes.forEach {
-                    pm.setComponentEnabledSetting(components.getValue(it), state(it), PackageManager.DONT_KILL_APP)
+                    pm.setComponentEnabledSetting(
+                        components.getValue(it),
+                        if (it == target) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
                 }
             }
             true
