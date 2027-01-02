@@ -38,7 +38,7 @@ class Suggester(
     private val seed: NextWordSeed = NextWordSeed.EMPTY,
     private val corrector: Corrector? = null,
     /** How much of the probability among the possible fixes the best one must hold to be applied by itself (the rest is only offered). */
-    private val confidence: Double = CONFIDENCE,
+    private val confidence: Double? = null,
 ) {
     private fun blocked(w: String, o: SuggestOptions) = o.blockOffensive && blocklist.contains(w)
 
@@ -99,7 +99,13 @@ class Suggester(
                 fix = ranked.firstOrNull()
                 // The readings share the probability by their scores: when the best does not hold enough of it, the user is shown the
                 // candidates and nothing is changed on their behalf.
-                ambiguous = ranked.size > 1 && 1.0 / ranked.sumOf { Math.exp(it.score - ranked[0].score) } < confidence
+                // The stricter threshold was measured with touch likelihoods. A doubled
+                // final key is a timing slip, so proximity is not evidence against it.
+                val doubledEnd = lower.length >= 3 && lower.last() == lower[lower.lastIndex - 1] &&
+                    fix?.word == lower.dropLast(1)
+                val required = confidence ?: if (!doubledEnd && touch?.any { !it.isNullOrEmpty() } == true)
+                    TOUCH_CONFIDENCE else CONFIDENCE
+                ambiguous = ranked.size > 1 && 1.0 / ranked.sumOf { Math.exp(it.score - ranked[0].score) } < required
                 if (cut < 0) split(lower, o)?.let { (pair, s) -> scores[pair] = s }
             } else {
                 val near = dictionary.similar(lower, maxD, MAX_CANDIDATES, skip)
@@ -113,7 +119,11 @@ class Suggester(
         }
 
         val ordered = scores.entries.sortedByDescending { it.value }.map { it.key }.filter { it != lower }
-        val auto = if (o.autocorrect && !known && !TypingContext.intentionalCase(typed) && fix != null && !ambiguous && lower.length >= 2 && isSafeFix(lower, fix) && !(o.usePersonal && user.isRejected(lower, fix.word))) fix.word else null
+        val auto = fix?.takeIf {
+            o.autocorrect && !known && !ambiguous && lower.length >= 2 && isSafeFix(lower, it) &&
+                (!TypingContext.intentionalCase(typed) || internalCapsSwap(typed, lower, it.word)) &&
+                !(o.usePersonal && user.isRejected(lower, it.word))
+        }?.word
         // Casing is a separate operation: never use a fabricated score to compete with a typo fix.
         // A generated compound is offered for selection, not automatically rewritten.
         val capital = if (known && o.germanCapitalization && typed == lower && !skip(lower)) dictionary.capitalization(lower) else null
@@ -137,7 +147,7 @@ class Suggester(
         }
         return WordSuggestions(
             typed, shown, auto?.let(::display) ?: autoCapital, known,
-            ordered.take(12).map { it to (scores[it] ?: 0.0) }, if (auto != null) fix?.score else null, ambiguous, extended, capital,
+            ordered.take(12).map { it to (scores[it] ?: 0.0) }, if (auto != null) fix.score else null, ambiguous, extended, capital,
         )
     }
 
@@ -190,6 +200,14 @@ class Suggester(
     }
 
     /** A fix must be a real step up: one edit on a short word, an accent only, or a clearly more common neighbour. */
+    /** A transposition inside a caps-lock word keeps both ends and every letter, e.g. CAIO → CIAO. */
+    private fun internalCapsSwap(typed: String, lower: String, replacement: String): Boolean {
+        if (lower.length < 4 || lower.length != replacement.length || !typed.all { it.isUpperCase() }) return false
+        val i = lower.indices.firstOrNull { lower[it] != replacement[it] } ?: return false
+        return i > 0 && i + 2 < lower.length && lower[i] == replacement[i + 1] &&
+            lower[i + 1] == replacement[i] && lower.regionMatches(i + 2, replacement, i + 2, lower.length - i - 2)
+    }
+
     private fun isSafeFix(typed: String, fix: Candidate): Boolean {
         if (typed.any { it.isDigit() }) return false
         if (fix.distance == 0) return true
@@ -256,6 +274,7 @@ class Suggester(
     internal companion object {
         /** The most words offered for one typed word: the bar shows three and the finger slides the rest in (twelve with the typed word itself). */
         const val MAX_CANDIDATES = 11
+        private const val TOUCH_CONFIDENCE = 0.9
         const val CONFIDENCE = 0.8      // a fix must hold this share of the probability among the fixes to be applied without asking
         const val RECENT = 0.8          // a word typed a moment ago is likelier to be typed again (names, the topic of the talk)
         const val CLASS = 0.5           // weight of the "does the ending fit the word before" signal

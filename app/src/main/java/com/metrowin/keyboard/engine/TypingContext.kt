@@ -42,7 +42,7 @@ internal object TypingContext {
 
     fun intentionalCase(word: String): Boolean {
         if (word.length < 2) return false
-        if (word.all { it.isUpperCase() }) return word.length <= 3
+        if (word.all { it.isUpperCase() }) return true
         return (1 until word.length).any { word[it].isUpperCase() }
     }
 }

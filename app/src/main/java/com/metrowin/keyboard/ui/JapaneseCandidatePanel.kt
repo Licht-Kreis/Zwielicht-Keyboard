@@ -97,11 +97,17 @@ internal class CandidateGrid(context: Context) : ViewGroup(context) {
     private val cellWidth = (90 * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
     private var positions = IntArray(0)
 
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        if (positions.size < childCount * 2) {
+            positions = positions.copyOf(maxOf(16, positions.size * 2, childCount * 2))
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val usable = (w - gap).coerceAtLeast(1)
         val columns = (usable / cellWidth).coerceIn(1, 12)
-        if (positions.size < childCount * 2) positions = IntArray(childCount * 2)
         var col = 0
         var y = gap
         var rowHeight = 0

@@ -18,7 +18,10 @@ class WordDictionary(words: List<String>, freqs: List<Int>, private val extended
     private val freq: IntArray
     private val folded: Array<String>
     private val frequencyOrder: IntArray by lazy {
-        (0 until size).sortedWith(compareByDescending<Int> { freqAt(it) }.thenBy { it }).toIntArray()
+        // Order by descending frequency, then by the original index. Avoid boxing every index.
+        val keys = LongArray(size) { (freq[it].inv().toLong() shl 32) or it.toLong() }
+        keys.sort()
+        IntArray(size) { keys[it].toInt() }
     }
     val extendedSize: Int get() = extended.size
     private val byEnds: Map<Int, List<Int>> by lazy {
@@ -51,14 +54,27 @@ class WordDictionary(words: List<String>, freqs: List<Int>, private val extended
     init {
         // Sort by folded form once; keep the arrays aligned with that order.
         val folds = Array(size) { Text.fold(words[it]) }
-        val idx = (0 until size).sortedWith(compareBy({ folds[it] }, { words[it] }))
+        val idx = Array(size) { it }
+        idx.sortWith { left, right ->
+            val order = folds[left].compareTo(folds[right])
+            if (order == 0) words[left].compareTo(words[right]) else order
+        }
         word = Array(size) { words[idx[it]] }
         freq = IntArray(size) { freqs[idx[it]] }
         folded = Array(size) { folds[idx[it]] }
         for (i in 0 until size) exact[word[i]] = i
-        val lists = HashMap<Char, ArrayList<Int>>()
-        for (i in 0 until size) if (word[i].isNotEmpty()) lists.getOrPut(word[i][0].lowercaseChar()) { ArrayList() }.add(i)
-        for ((c, l) in lists) byFirst[c] = l.toIntArray()
+        // Allocate each bucket once, including non-Latin initials.
+        class Bucket(var size: Int = 0) { lateinit var indices: IntArray }
+        val buckets = HashMap<Char, Bucket>()
+        for (w in word) if (w.isNotEmpty()) buckets.getOrPut(w[0].lowercaseChar()) { Bucket() }.size++
+        for ((initial, bucket) in buckets) {
+            bucket.indices = IntArray(bucket.size)
+            byFirst[initial] = bucket.indices
+        }
+        for (i in word.indices.reversed()) if (word[i].isNotEmpty()) {
+            val bucket = buckets.getValue(word[i][0].lowercaseChar())
+            bucket.indices[--bucket.size] = i
+        }
         for (i in 0 until size) if ('\'' in folded[i]) apostrophed.getOrPut(folded[i].replace("'", "")) { ArrayList() }.add(i)
     }
 
@@ -194,11 +210,11 @@ class WordDictionary(words: List<String>, freqs: List<Int>, private val extended
             val ranked = ArrayList<String>()
             var anyCount = false
             var first = true
-            reader.lineSequence().forEach { raw ->
-                if (seen.size >= maxWords) return@forEach
+            for (raw in reader.lineSequence()) {
+                if (seen.size >= maxWords) break
                 var line = raw.trim().removePrefix("\uFEFF")
-                if (line.isEmpty() || line.startsWith("#")) return@forEach
-                if (first) { first = false; if (line.all { it.isDigit() }) return@forEach }
+                if (line.isEmpty() || line.startsWith("#")) continue
+                if (first) { first = false; if (line.all { it.isDigit() }) continue }
                 var count = -1
                 val tab = line.indexOf('\t')
                 val space = line.indexOf(' ')
@@ -206,11 +222,11 @@ class WordDictionary(words: List<String>, freqs: List<Int>, private val extended
                 if (cut > 0) {
                     val tail = line.substring(cut + 1).trim()
                     val n = tail.toIntOrNull() ?: tail.toDoubleOrNull()?.toInt()
-                    if (n != null) { count = n; line = line.substring(0, cut) } else return@forEach
+                    if (n != null) { count = n; line = line.substring(0, cut) } else continue
                 }
                 val slash = line.indexOf('/')
                 if (slash > 0) line = line.substring(0, slash)
-                if (line.length > 40 || line.any { it.isWhitespace() || it.isDigit() }) return@forEach
+                if (line.length > 40 || line.any { it.isWhitespace() || it.isDigit() }) continue
                 val w = line.lowercase(locale)
                 if (count >= 0) anyCount = true
                 if (!seen.containsKey(w)) { seen[w] = if (count >= 0) count else -1; ranked += w }

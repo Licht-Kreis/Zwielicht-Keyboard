@@ -23,13 +23,19 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
         if (n <= 1) return DoubleArray(n) { 1.0 }
         val scores = DoubleArray(n)
         val window = recent.takeLast(WINDOW)
+        val counts = DoubleArray(n)
         window.forEachIndexed { k, word ->
             val age = window.size - 1 - k
             val weight = Math.pow(DECAY, age.toDouble())
             for (i in 0 until n) {
                 val e = engines[i]
-                val count = e.dictionary.frequency(word) + (if (personal) e.user.count(word) * USER_COUNT else 0)
-                scores[i] += weight * ln((count + 0.5) / (e.dictionary.totalFrequency + 1.0))
+                counts[i] = e.dictionary.frequency(word).toDouble() +
+                    if (personal) e.user.count(word).toDouble() * USER_COUNT else 0.0
+            }
+            // Names and unknown identifiers are no evidence for the smallest dictionary.
+            if (counts.all { it == 0.0 }) return@forEachIndexed
+            for (i in 0 until n) {
+                scores[i] += weight * ln((counts[i] + 0.5) / (engines[i].dictionary.totalFrequency + 1.0))
             }
         }
         val best = scores.max()
@@ -81,7 +87,8 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
                 val raw = chosen.lowercase(locale)
                 val rival = ordered.firstOrNull { it != raw }?.let { merged[it] }
                 val own = merged[raw]
-                if (rs.any { it.ambiguous && it.autocorrect != null } || (rival != null && own != null && own - rival < TIE)) auto = null
+                val rejected = o.usePersonal && engines.any { it.user.isRejected(lower, raw) }
+                if (rejected || (rival != null && own != null && own - rival < TIE)) auto = null
             }
         }
         // German casing is automatic only if German leads and no other active language knows
@@ -164,8 +171,12 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
         private const val USER_COUNT = 60          // a word the user wrote before counts as if it were frequent
         private const val TIE = 0.7
 
+        private val recentToken = Regex("""\p{L}[\p{L}\p{M}]*(?:['’]\p{L}[\p{L}\p{M}]*)*""")
+
         /** The words of a text, lower case, newest last: what [weights] reads. Punctuation does not end the run, a language goes on across sentences. */
         fun recentWords(text: CharSequence, max: Int = WINDOW): List<String> =
-            Regex("[\\p{L}]+(?:'[\\p{L}]+)?").findAll(text).map { it.value.lowercase(Locale.ROOT) }.toList().takeLast(max)
+            recentToken.findAll(text).map {
+                java.text.Normalizer.normalize(it.value.lowercase(Locale.ROOT).replace('’', '\''), java.text.Normalizer.Form.NFC)
+            }.toList().takeLast(max)
     }
 }

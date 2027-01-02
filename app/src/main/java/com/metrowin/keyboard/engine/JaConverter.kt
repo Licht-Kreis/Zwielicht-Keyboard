@@ -1,7 +1,7 @@
 package com.metrowin.keyboard.engine
 
 /** What the bar offers for a reading: [text] replaces the first [span] kana of it. */
-class JaCandidate(val text: String, val span: Int) {
+data class JaCandidate(val text: String, val span: Int) {
     override fun toString() = "$text/$span"
 }
 
@@ -15,12 +15,17 @@ class JaCandidate(val text: String, val span: Int) {
  * that a long sentence can be written phrase by phrase by tapping, the rest staying to be converted.
  */
 class JaConverter(private val core: JaDictionary, private val sources: List<JaSource>) {
-    private class Lattice(val n: Int) {
+    private class Lattice(val n: Int) : JaSink {
+        // Sources emit synchronously. One sink belongs to this conversion only.
+        var from = 0
+        var to = 0
+        override fun add(surface: String, lid: Int, rid: Int, cost: Int) = add(from, to, surface, lid, rid, cost)
+        private val initial = when { n <= 2 -> 32; n <= 4 -> 64; n <= 7 -> 128; else -> 256 }
         var size = 0
-        var start = IntArray(256); var end = IntArray(256); var lid = IntArray(256); var rid = IntArray(256); var cost = IntArray(256)
-        var surface = arrayOfNulls<String>(256)
+        var start = IntArray(initial); var end = IntArray(initial); var lid = IntArray(initial); var rid = IntArray(initial); var cost = IntArray(initial)
+        var surface = arrayOfNulls<String>(initial)
         val endHead = IntArray(n + 1) { -1 }          // linked list of the nodes that end at each position
-        var endNext = IntArray(256)
+        var endNext = IntArray(initial)
 
         fun add(s: Int, e: Int, text: String, l: Int, r: Int, c: Int) {
             if (size == start.size) grow()
@@ -68,8 +73,8 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
         if (n == 0) return emptyList()
         val kata = Romaji.katakana(reading)
         val codes = JaDictionary.encode(reading)
-        val out = LinkedHashMap<String, JaCandidate>()
-        fun put(c: JaCandidate) { out.putIfAbsent(c.text + "/" + c.span, c) }
+        val out = LinkedHashSet<JaCandidate>()
+        fun put(c: JaCandidate) = out.add(c)
         if (codes != null) {
             // A larger request is made only after the user expands the strip.
             val expanded = limit > 12
@@ -85,16 +90,17 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
                 }
                 val alternatives = if (expanded) limit.coerceAtMost(48) else WHOLE_ALTERNATIVES
                 var more = 0
-                for (d in done.drop(1)) {
+                for (index in 1 until done.size) {
+                    val d = done[index]
                     if (more >= alternatives) break
                     val c = JaCandidate(text(g, trace(g, paths, d)), n)
-                    if (!out.containsKey(c.text + "/" + c.span)) { put(c); more++ }
+                    if (put(c)) more++
                 }
             }
         }
         put(JaCandidate(reading, n))
         put(JaCandidate(kata, n))
-        return out.values.take(limit)
+        return out.take(limit)
     }
 
     private fun build(reading: String, codes: ByteArray, useHistory: Boolean, expanded: Boolean, previous: String?): Lattice {
@@ -113,12 +119,11 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
                         expanded -> 48
                         else -> PER_SPAN_WHOLE
                     }
-                    val sink = object : JaSink {
-                        override fun add(surface: String, lid: Int, rid: Int, cost: Int) { g.add(s, e, surface, lid, rid, cost) }
-                    }
+                    g.from = s
+                    g.to = e
                     val more = if (s == 0 && previous != null && src is JaHistory)
-                        src.findAfter(previous, reading, e, limit, sink)
-                    else src.find(reading, codes, s, e, limit, sink)
+                        src.findAfter(previous, reading, e, limit, g)
+                    else src.find(reading, codes, s, e, limit, g)
                     if (!more) break
                     len++
                 }
@@ -165,15 +170,16 @@ class JaConverter(private val core: JaDictionary, private val sources: List<JaSo
 
     /** The nodes of a path, first to last. */
     private fun trace(g: Lattice, p: Paths, d: Done): IntArray {
-        val list = ArrayList<Int>()
+        val nodes = IntArray(g.n)
+        var first = nodes.size
         var node = d.node; var path = d.path
         while (node >= 0) {
-            list += node
+            nodes[--first] = node
             val at = node * K + path
-            val pn = p.prevNode[at]; val pp = p.prevPath[at]
-            node = pn; path = pp
+            node = p.prevNode[at]
+            path = p.prevPath[at]
         }
-        return list.reversed().toIntArray()
+        return if (first == 0) nodes else nodes.copyOfRange(first, nodes.size)
     }
 
     private fun text(g: Lattice, nodes: IntArray): String {

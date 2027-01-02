@@ -8,7 +8,11 @@ object Text {
     private val marks = Regex("\\p{M}+")
 
     /** [s] without accents and lower-cased: "Perché" -> "perche". Letters that are not decomposable (ß, ø) stay as they are. */
-    fun fold(s: String): String = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(marks, "")
+    fun fold(s: String): String {
+        if (s.all { it.code < 128 }) return s.lowercase(Locale.ROOT)
+        val lower = s.lowercase(Locale.ROOT)
+        return Normalizer.normalize(lower, Normalizer.Form.NFD).replace(marks, "")
+    }
 
     /** True for the characters that make up a word. The apostrophe is handled by the caller (it depends on the language). */
     fun isWordChar(c: Char): Boolean = Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK.toInt() ||

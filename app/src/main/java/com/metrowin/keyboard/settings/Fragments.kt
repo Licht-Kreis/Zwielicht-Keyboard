@@ -1,5 +1,6 @@
 package com.metrowin.keyboard.settings
 
+import com.metrowin.keyboard.backup.LockedBackup
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -155,23 +156,97 @@ class BackupFragment : BaseFragment(R.xml.prefs_backup, R.string.screen_backup) 
         }
     }
 
-    private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        AlertDialog.Builder(requireContext()).setTitle(R.string.backup_restore_title).setMessage(R.string.backup_restore_confirm)
-            .setPositiveButton(R.string.backup_restore_go) { _, _ -> restore(uri) }.setNegativeButton(R.string.cancel, null).show()
+    private val createLocked = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) passwordDialog(uri, true)
     }
 
-    private fun restore(uri: android.net.Uri) {
+    private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
         val ctx = requireContext().applicationContext
-        background({ runCatching { ctx.contentResolver.openInputStream(uri)!!.use { com.metrowin.keyboard.backup.Backup.restore(ctx, it) } }.isSuccess }) { ok ->
-            if (!ok) { toast(R.string.backup_invalid); return@background }
+        background({ runCatching { ctx.contentResolver.openInputStream(uri)!!.use { LockedBackup.matches(it) } }.getOrNull() }) { locked ->
+            if (locked == null) { toast(R.string.backup_invalid); return@background }
+            AlertDialog.Builder(requireContext()).setTitle(R.string.backup_restore_title).setMessage(R.string.backup_restore_confirm)
+                .setPositiveButton(R.string.backup_restore_go) { _, _ ->
+                    if (locked) passwordDialog(uri, false) else restore(uri, null)
+                }.setNegativeButton(R.string.cancel, null).show()
+        }
+    }
+
+    private fun passwordDialog(uri: Uri, writing: Boolean) {
+        val ctx = requireContext()
+        val content = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val gap = (24 * resources.displayMetrics.density).toInt()
+            setPadding(gap, 0, gap, 0)
+        }
+        fun field(label: Int) = EditText(ctx).apply {
+            setHint(label)
+            isSaveEnabled = false
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            content.addView(this)
+        }
+        val first = field(R.string.locked_password)
+        val confirm = if (writing) field(R.string.locked_repeat) else null
+        val dialog = AlertDialog.Builder(ctx).setView(content)
+            .setTitle(if (writing) R.string.locked_create else R.string.locked_open)
+            .setMessage(if (writing) R.string.locked_help else R.string.locked_prompt)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null).create()
+        dialog.setOnDismissListener { first.text.clear(); confirm?.text?.clear() }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (writing && first.length() < 12) {
+                first.error = getString(R.string.locked_short)
+            } else if (confirm != null && !android.text.TextUtils.equals(first.text, confirm.text)) {
+                confirm.error = getString(R.string.locked_mismatch)
+            } else {
+                val secret = CharArray(first.length()) { first.text[it] }
+                dialog.dismiss()
+                if (writing) exportLocked(uri, secret) else restore(uri, secret)
+            }
+        }
+    }
+
+    private fun exportLocked(uri: Uri, secret: CharArray) {
+        val ctx = requireContext().applicationContext
+        val parts = chosen.toSet()
+        background({
+            try {
+                LockedBackup.export(ctx, secret, parts) { ctx.contentResolver.openOutputStream(uri, "wt")!! }
+                R.string.backup_done
+            } catch (_: LockedBackup.TooLarge) {
+                R.string.locked_large
+            } catch (_: Exception) {
+                R.string.backup_failed
+            } finally { secret.fill('\u0000') }
+        }) { message -> toast(message) }
+    }
+
+    private fun restore(uri: Uri, secret: CharArray?) {
+        val ctx = requireContext().applicationContext
+        background({
+            try {
+                ctx.contentResolver.openInputStream(uri)!!.use {
+                    if (secret == null) com.metrowin.keyboard.backup.Backup.restore(ctx, it)
+                    else LockedBackup.restore(ctx, it, secret)
+                }
+                true
+            } catch (_: Exception) {
+                false
+            } finally { secret?.fill('\u0000') }
+        }) { ok ->
+            if (!ok) { toast(if (secret == null) R.string.backup_invalid else R.string.locked_invalid); return@background }
             toast(R.string.backup_restored)
-            // Everything that was loaded (settings, clipboard, dictionaries) is now out of date: the app starts again from the files.
             android.os.Handler(ctx.mainLooper).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 1200)
         }
     }
 
     override fun setup() {
+        click("backup_locked") {
+            createLocked.launch("zwielicht-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".zwkb")
+        }
         click("backup_create") { create.launch("zwielicht-keyboard-backup-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".zip") }
         click("backup_restore") { pick.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
         click("backup_folder_pick") { pickFolder.launch(null) }

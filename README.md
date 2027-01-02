@@ -172,6 +172,12 @@ Choose the synthesised click, Android sounds or your own audio. Assign different
 
 </details>
 
+## Multilingual typing
+
+With multiple languages active, an unfamiliar name carries no weight when the keyboard estimates which language you are using. When personalisation is enabled, rejecting a correction in one active language also stops another from applying that same replacement. Uncertain touch corrections remain available in the suggestion bar.
+
+See the [prediction and performance measurements](docs/Prediction-quality.md) for examples, limitations and test instructions.
+
 ## Privacy and backup
 
 No account, ads or analytics. Predictions, touch calibration and personal conversion history work on the device. Incognito and private-app rules let you turn off personal learning. The keyboard skips clipboard items marked sensitive by Android.
@@ -183,6 +189,8 @@ Online GIF search and translation send the query or text to the provider you sel
 **Editing** supports Ctrl+Backspace on physical keyboards. Restore deleted text before leaving the current field. Private fields and apps that request no personalised learning disable this temporary buffer.
 
 **Settings backups** include named profiles. Older backups preserve profiles already on the phone.
+
+For a password-protected copy, choose **Make an encrypted backup** and save the `.zwkb` file. Use at least 12 characters and keep your password safe. There is no recovery option. Choose the same restore command for either format. Encrypted exports support up to 16 MiB of compressed data. If yours is larger, choose fewer parts. Ordinary ZIP and scheduled backups remain unencrypted.
 
 Keep exported backups private. They can contain clipboard entries, learned words, conversion history and service keys. [Privacy and permissions](PRIVACY.md) · [Report a security issue](SECURITY.md)
 

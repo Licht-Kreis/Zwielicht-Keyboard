@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Prediction quality and performance
+
+- Protect uppercase abbreviations from aggressive replacements and use a higher confidence threshold for ambiguous taps. Keep internal letter swaps and repeated endings eligible for correction.
+- Ignore unknown words when weighing active languages and respect rejected corrections across languages during personalised typing.
+- Reduce temporary allocations while loading dictionaries and generating Japanese candidates.
+- Scale Fluent background detail with keyboard width and reuse horizontal samples.
+- Add optional password-protected manual backups. Existing ZIP exports and scheduled backups are still unencrypted.
+- Add English and Spanish regression cases, a JVM allocation probe and a compact-to-wide background rendering test.
+
 ### Typing, clipboard and recovery
 
 - Discard late swipe results when changing fields. Keep deleted text in the current editor only and skip private fields. Support Ctrl+Backspace and delete joined emoji as one unit with the word deletion action.

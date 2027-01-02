@@ -370,4 +370,29 @@ class SurfaceTest {
     @Test fun lightSettings() = settings("light", false)
     @Test @Config(qualifiers = "w840dp-h880dp-xhdpi")
     fun unfoldedSettings() = settings("dark", true)
+
+    @Test fun measureKeyboardScenesAtCompactAndUnfoldedSizes() {
+        for (style in ThemeStyle.entries) {
+            setup(style.code, "dark")
+            val colors = KeyboardTheme.resolve(app, app.prefs, true, null)
+            val host = android.view.View(app)
+            val scene = ArchiveBackdrop(colors, BackdropMode.ANIMATED, 1f, host)
+            for (width in listOf(360, 840, 360)) {
+                scene.setBounds(0, 0, width, 240)
+                val bitmap = Bitmap.createBitmap(width, 240, Bitmap.Config.ARGB_8888)
+                try {
+                    val canvas = Canvas(bitmap)
+                    repeat(4) { scene.drawAt(canvas, it * 50L) }
+                    val samples = LongArray(25) { frame ->
+                        val start = System.nanoTime()
+                        scene.drawAt(canvas, 2500L + frame * 50L)
+                        System.nanoTime() - start
+                    }
+                    samples.sort()
+                    assertEquals(255, bitmap.getPixel(width - 1, 239) ushr 24)
+                    println("SCENE ${style.code} width=$width medianUs=${samples[12]/1000} p95Us=${samples[23]/1000}")
+                } finally { bitmap.recycle() }
+            }
+        }
+    }
 }

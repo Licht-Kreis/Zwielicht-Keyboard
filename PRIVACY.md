@@ -17,4 +17,8 @@ Zwielicht Keyboard has no analytics, no ads and no trackers, and no account.
 | Backup | A file you make yourself and store where you choose; it holds your settings, learned words, clipboard and the keys of the services you use. The app never sends it anywhere. |
 | Colour follows the app (optional) | An accessibility service looks at a strip of the screen above the keyboard and keeps one average colour in memory. It reads no text or content and sends nothing. Off until you turn it on. |
 
-Android system backup and device transfer are disabled. App-created backup ZIP files can include named profiles and clipboard fingerprints. They are unencrypted. Store them in a private location. Older exports may include dismissed text in plain form.
+Android system backup and device transfer are disabled. App-created backups can include named profiles and clipboard fingerprints. Older exports may include dismissed text in plain form.
+
+**Make an encrypted backup** protects a manual export with your password. Each .zwkb file uses a fresh salt and nonce, PBKDF2-HMAC-SHA256 with 600,000 iterations and AES-256-GCM. Restore verifies the file before reading the archive. The app cannot recover a lost password.
+
+Ordinary ZIP exports and scheduled backups remain unencrypted. Store them in a private location. Creating an encrypted copy leaves existing files unchanged.

@@ -120,4 +120,33 @@ class PolyglotTest {
             NextWordSeed(mapOf("buenos" to listOf("días" to 500))))
         assertEquals("días", Polyglot(listOf(english, spanish)).nextWords("buenos", null, 3, opts, emptyList()).first())
     }
+
+    @Test fun unknownNamesDoNotFavorTheSmallerDictionary() {
+        val poly = Polyglot(listOf(it, en))
+        assertArrayEquals(poly.weights(emptyList()), poly.weights(List(20) { "zxqv" }), 1e-12)
+    }
+
+    @Test fun pastedAccentAndSmartQuoteStayInOneWord() {
+        assertEquals(listOf("café", "l'amico"), Polyglot.recentWords("cafe\u0301 l’amico"))
+    }
+
+    @Test fun anUndoAppliesAcrossTheActiveLanguages() {
+        val poly = Polyglot(listOf(it, en))
+        val ctx = words("the cat eats a house and the world is very")
+        it.user.reject("hous", "house")
+        assertNull(poly.forTyped("hous", "the", null, null, opts, null, ctx).autocorrect)
+        assertEquals("house", poly.forTyped("hous", "the", null, null, opts.copy(usePersonal = false), null, ctx).autocorrect)
+    }
+
+    @Test fun longAcronymsKeepManualAlternatives() {
+        val result = en.suggester.forTyped("HOUS", "the", opts)
+        assertNull(result.autocorrect)
+        assertTrue("HOUSE" in result.candidates)
+    }
+
+    @Test fun topOrderKeepsFrequencyTiesAndBlockedWordsStable() {
+        val dict = WordDictionary(listOf("b", "a", "c", "d"), listOf(100, 100, 2, Int.MAX_VALUE))
+        assertEquals(listOf("d", "a", "b", "c"), dict.top(4).map { it.word })
+        assertEquals(listOf("a", "b"), dict.top(2) { it == "d" }.map { it.word })
+    }
 }

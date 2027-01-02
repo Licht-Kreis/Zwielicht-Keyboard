@@ -25,8 +25,11 @@ internal class ArchiveLight(
     private val bands = floatArrayOf(1f,.58f,.31f,.12f,.035f)
     private val lines = floatArrayOf(0f,.18f,.48f,.9f)
     private val paths = Array(27) { Path() }
-    private val edge = FloatArray(97)
-    private val fold = FloatArray(97)
+    // Short keyboard surfaces need fewer path segments. Keep full detail in Settings.
+    private val steps = if (!keyboard) 96 else if (w <= 480 * density) 48 else 72
+    private val xs = FloatArray(steps + 1) { w * it / steps }
+    private val edge = FloatArray(steps + 1)
+    private val fold = FloatArray(steps + 1)
     private var last = Long.MIN_VALUE
 
     private fun smooth(v: Double): Double {
@@ -40,8 +43,8 @@ internal class ArchiveLight(
             val crest = t*(.45+.08*k)+2.1*k
             val motion = sin(.31*t+k)
             val offset = .48*k+.55*sin(crest)
-            for (i in 0..96) {
-                val u = i/96.0
+            for (i in 0..steps) {
+                val u = i.toDouble()/steps
                 val x = u*span
                 val bend = .65*sin(.8*x-crest)+.36*motion
                 val y = .43+.04*k+.15*sin(x+offset+bend)+.04*sin(1.55*x-crest)+.03*cos(.77*x+t*.48)
@@ -55,9 +58,9 @@ internal class ArchiveLight(
                 path.rewind()
                 val ratio = if (j < 5) -.08f*bands[j] else lines[j-5]
                 path.moveTo(0f, edge[0]+fold[0]*ratio)
-                for (i in 1..96) path.lineTo(w*i/96, edge[i]+fold[i]*ratio)
+                for (i in 1..steps) path.lineTo(xs[i], edge[i]+fold[i]*ratio)
                 if (j < 5) {
-                    for (i in 96 downTo 0) path.lineTo(w*i/96, edge[i]+fold[i]*bands[j])
+                    for (i in steps downTo 0) path.lineTo(xs[i], edge[i]+fold[i]*bands[j])
                     path.close()
                 }
             }

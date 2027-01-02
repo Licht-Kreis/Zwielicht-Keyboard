@@ -100,4 +100,27 @@ class BackupTest {
         Backup.restore(c, out.toByteArray().inputStream())
         assertEquals(original, ja.history.serialize())
     }
+
+    @Test fun lockedBackupsAuthenticateBeforeChangingSettings() {
+        val prefs = KeyboardApp.of(c).prefs
+        val password = "correct horse 雨".toCharArray()
+        val data = ByteArrayOutputStream()
+        prefs.putInt(K.KEY_HEIGHT, 130)
+        com.metrowin.keyboard.backup.LockedBackup.export(c, password, setOf("settings")) { data }
+        val bytes = data.toByteArray()
+        assertTrue(com.metrowin.keyboard.backup.LockedBackup.matches(bytes.inputStream()))
+        assertFalse(com.metrowin.keyboard.backup.LockedBackup.matches(zip(meta).inputStream()))
+        prefs.putInt(K.KEY_HEIGHT, 110)
+        fun restore(content: ByteArray, key: CharArray) =
+            com.metrowin.keyboard.backup.LockedBackup.restore(c, content.inputStream(), key)
+        assertThrows(java.security.GeneralSecurityException::class.java) {
+            restore(bytes, "wrong passphrase".toCharArray())
+        }
+        assertThrows(java.security.GeneralSecurityException::class.java) {
+            restore(bytes.copyOf(bytes.size - 1), password)
+        }
+        assertEquals(110, prefs.keyHeight)
+        restore(bytes, password)
+        assertEquals(130, prefs.keyHeight)
+    }
 }
