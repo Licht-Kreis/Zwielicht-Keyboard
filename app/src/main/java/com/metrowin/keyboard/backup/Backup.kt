@@ -31,7 +31,7 @@ object Backup {
     /** What a backup can hold, so that one can be made of a part only (and restored without touching the rest). */
     val PARTS = linkedMapOf(
         // jadict holds the Japanese dictionaries the user imported.
-        "settings" to emptyList<String>(), "words" to listOf("user"), "library" to listOf("dictionaries", "jadict", "layouts"),
+        "settings" to listOf("profiles.json"), "words" to listOf("user"), "library" to listOf("dictionaries", "jadict", "layouts"),
         // custom_sound is the one sound for every key; the others are the sounds chosen key by key (see feedback/SoundSlot.kt).
         "clipboard" to listOf("clipboard"),
         "media" to listOf("background.jpg", "custom_sound") + com.metrowin.keyboard.feedback.SoundSlot.entries.map { it.fileName },
@@ -54,8 +54,9 @@ object Backup {
         return out.toByteArray()
     }
 
-    fun write(c: Context, out: OutputStream, parts: Set<String> = PARTS.keys) {
+    @Synchronized fun write(c: Context, out: OutputStream, parts: Set<String> = PARTS.keys) {
         KeyboardApp.of(c).saveAll()
+        if ("clipboard" in parts) KeyboardApp.of(c).flushClips()
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(JSON)); zip.write(describe(c, parts).toString().toByteArray()); zip.closeEntry()
             for (root in rootsOf(parts)) File(c.filesDir, root).walkTopDown().filter { it.isFile }.forEach { f ->
@@ -81,15 +82,16 @@ object Backup {
             prefs.put(JSONObject().put("k", k).put("t", type).put("v", value))
         }
         val version = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull().orEmpty()
-        return JSONObject().put("format", FORMAT).put("version", VERSION).put("app", version).put("created", System.currentTimeMillis()).put("parts", JSONArray(parts.toList())).put("prefs", prefs)
+        return JSONObject().put("format", FORMAT).put("version", VERSION).put("app", version).put("created", System.currentTimeMillis()).put("profiles", "settings" in parts).put("parts", JSONArray(parts.toList())).put("prefs", prefs)
     }
 
     /**
      * Puts a backup back. Nothing of the app is touched until the whole file has been read and found sound. Returns the number of
      * settings restored; throws [Invalid] for a file that is not one of ours.
      */
-    fun restore(c: Context, input: InputStream): Int {
-        val tmp = File(c.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
+    @Synchronized fun restore(c: Context, input: InputStream): Int {
+        val tmp = java.nio.file.Files.createTempDirectory(c.filesDir.toPath(), "restore-").toFile()
+        var cleanup = true
         try {
             var json: JSONObject? = null
             var total = 0L
@@ -97,13 +99,14 @@ object Backup {
                 while (true) {
                     val e = zip.nextEntry ?: break
                     if (e.isDirectory) continue
-                    if (e.name == JSON) { json = JSONObject(readSmall(zip).toString(Charsets.UTF_8)); continue }
+                    if (e.name == JSON) { if (json != null) throw Invalid("duplicate description"); json = JSONObject(readSmall(zip).toString(Charsets.UTF_8)); continue }
                     if (!e.name.startsWith(FILES)) throw Invalid("unexpected entry")
                     val rel = e.name.removePrefix(FILES)
                     val parts = rel.split('/')
                     if (rel.startsWith("/") || '\\' in rel || parts.any { it.isEmpty() || it == ".." || it == "." } || parts[0] !in roots) throw Invalid("unexpected path")
                     val target = File(tmp, rel)
                     if (!target.canonicalPath.startsWith(tmp.canonicalPath + File.separator)) throw Invalid("unexpected path")
+                    if (target.exists()) throw Invalid("duplicate file")
                     target.parentFile?.mkdirs()
                     target.outputStream().use { o ->
                         val buf = ByteArray(16 * 1024)
@@ -121,14 +124,17 @@ object Backup {
             // An old backup has no list of parts: it holds everything.
             val held = meta.optJSONArray("parts")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: PARTS.keys
 
-            // Sound: now the files, then the settings.
-            KeyboardApp.of(c).saveAll()
-            for (root in rootsOf(held)) {
-                val dest = File(c.filesDir, root)
-                dest.deleteRecursively()
-                val src = File(tmp, root)
-                if (src.exists()) src.copyRecursively(dest, overwrite = true)
+            if (meta.has("parts") && meta.optJSONArray("parts") == null) throw Invalid("invalid parts")
+            if (!PARTS.keys.containsAll(held) || ("settings" !in held && prefs.length() != 0)) throw Invalid("invalid parts")
+            val selected = rootsOf(held).filter { it != "profiles.json" || meta.optBoolean("profiles") }
+            for (entry in tmp.listFiles().orEmpty()) {
+                if (entry.name !in selected) throw Invalid("unexpected part")
+                val folder = entry.name in listOf("user", "dictionaries", "jadict", "layouts", "clipboard")
+                if (entry.isDirectory != folder) throw Invalid("unexpected file type")
+                if (entry.name == "profiles.json") JSONObject(entry.readText())
             }
+
+            // Stage all preferences before replacing any files.
             val edit = KeyboardApp.of(c).prefs.sp.edit().also { if ("settings" in held) it.clear() }
             for (i in 0 until prefs.length()) {
                 val p = prefs.getJSONObject(i)
@@ -140,14 +146,40 @@ object Backup {
                     "f" -> edit.putFloat(k, p.getDouble("v").toFloat())
                     "s" -> edit.putString(k, p.getString("v"))
                     "set" -> edit.putStringSet(k, p.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() })
+                    else -> throw Invalid("unknown setting type")
                 }
             }
-            edit.commit()
-            KeyboardApp.of(c).prefs.migrateTheme()
-            KeyboardApp.of(c).reloadEngines()
+            val app = KeyboardApp.of(c)
+            if ("clipboard" in held) app.flushClips()
+            synchronized(app) {
+                app.saveAll()
+                val previous = File(tmp, "previous")
+                if (!previous.mkdir()) throw IOException("Cannot stage restore")
+                val moved = mutableListOf<String>()
+                try {
+                    for (root in selected) {
+                        val dest = File(c.filesDir, root)
+                        if (dest.exists() && !dest.renameTo(File(previous, root))) throw IOException("Cannot move $root")
+                        moved += root
+                        val src = File(tmp, root)
+                        if (src.exists() && !src.renameTo(dest)) throw IOException("Cannot install $root")
+                    }
+                    if ("settings" in held && !edit.commit()) throw IOException("Cannot save settings")
+                } catch (failure: Exception) {
+                    for (root in moved.asReversed()) {
+                        val dest = File(c.filesDir, root)
+                        val old = File(previous, root)
+                        if (dest.exists()) dest.deleteRecursively()
+                        if (old.exists() && !old.renameTo(dest)) cleanup = false
+                    }
+                    throw failure
+                }
+                app.afterRestore(held)
+                if ("settings" in held) app.prefs.migrateTheme()
+            }
             return prefs.length()
         } finally {
-            tmp.deleteRecursively()
+            if (cleanup) tmp.deleteRecursively()
         }
     }
 }

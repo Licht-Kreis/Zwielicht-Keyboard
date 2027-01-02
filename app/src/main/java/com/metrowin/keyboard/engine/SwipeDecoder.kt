@@ -14,7 +14,7 @@ data class SwipePoint(val x: Float, val y: Float)
 class SwipeDecoder(private val dictionary: WordDictionary, private val user: UserModel?, private val blocked: (String) -> Boolean) {
 
     /** [centers] maps each letter of the layout to the centre of its key; [keyWidth] is the width of a key in the same units. */
-    fun decode(path: List<SwipePoint>, centers: Map<Char, SwipePoint>, keyWidth: Float, limit: Int = 4): List<String> {
+    fun decode(path: List<SwipePoint>, centers: Map<Char, SwipePoint>, keyWidth: Float, limit: Int = 4, personal: Boolean = true): List<String> {
         if (path.size < 2 || centers.isEmpty() || dictionary.size == 0) return emptyList()
         val pathLen = length(path)
         if (pathLen < keyWidth * 0.8f) return emptyList()
@@ -36,7 +36,7 @@ class SwipeDecoder(private val dictionary: WordDictionary, private val user: Use
                 val ends = (dist(path.first(), ideal.first()) + dist(path.last(), ideal.last())) / keyWidth * 0.5
                 val shape = shapeDistance(sampled, resample(ideal, SAMPLES)) / keyWidth + ends
                 val lengthPenalty = kotlin.math.abs(idealLen - pathLen) / keyWidth * 0.08
-                val prior = ln(1.0 + dictionary.freqAt(i)) * 0.12 + (user?.count(word)?.let { ln(1.0 + it) * 0.25 } ?: 0.0)
+                val prior = ln(1.0 + dictionary.freqAt(i)) * 0.12 + (user?.takeIf { personal }?.count(word)?.let { ln(1.0 + it) * 0.25 } ?: 0.0)
                 scored += word to (shape + lengthPenalty - prior)
             }
         }

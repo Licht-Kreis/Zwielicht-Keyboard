@@ -258,6 +258,19 @@ class JaEngine(private val context: Context) {
         runCatching { historyFile.parentFile?.mkdirs(); historyFile.writeText(history.serialize()) }
     }
 
+    @Synchronized internal fun afterRestore(parts: Set<String>) {
+        if ("words" in parts) {
+            unsaved = 0
+            history.clear()
+            if (historyFile.isFile) history.load(historyFile.readText())
+        }
+        if ("library" in parts) {
+            packs.clear()
+            texts.clear()
+            reload()
+        }
+    }
+
     fun clearHistory() { history.clear(); unsaved = 0; runCatching { historyFile.delete() } }
 
     /** Uses the dictionary of the app again in place of one the user imported. */

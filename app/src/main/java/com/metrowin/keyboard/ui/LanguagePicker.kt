@@ -46,7 +46,7 @@ internal class LanguagePicker(
         addView(scroll, LayoutParams(MATCH_PARENT, 0, 1f))
         for ((id, name) in choices) {
             val selected = id == current
-            val item = object : TextView(context) {
+            val item = object : androidx.appcompat.widget.AppCompatTextView(context) {
                 private val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                     color = if (c.fluent) c.accentInk else c.onAccent
                 }

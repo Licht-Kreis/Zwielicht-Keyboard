@@ -46,6 +46,20 @@ class KeyboardApp : Application() {
         dictionaryWriter.execute { saveEngines() }
     }
 
+    internal fun flushClips() {
+        clipboard.all() // Apply expiry and migrate the old dismissal list before exporting.
+        clipWriter.submit(Runnable {}).get()
+    }
+
+    @Synchronized internal fun afterRestore(parts: Set<String>) {
+        if ("settings" in parts) stats.resetCache()
+        if ("library" in parts) layouts.invalidate()
+        if ("library" in parts || "words" in parts) ja.afterRestore(parts)
+        if ("clipboard" in parts) clipboard.reload()
+        // The previous models were saved before restore. Saving them again would overwrite restored words.
+        if (parts.any { it == "settings" || it == "words" || it == "library" }) engines.reload { }
+    }
+
     fun saveAll() { saveEngines(); stats.save() }
 
     /** Japanese conversion: the dictionaries, and what the user chose. */

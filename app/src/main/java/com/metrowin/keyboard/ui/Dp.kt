@@ -13,7 +13,7 @@ fun View.dp(v: Int) = context.dp(v.toFloat())
  * For text of any length (a copied page, a translation): the default "high quality" line breaking takes seconds on one long
  * paragraph and, on the main thread, freezes the whole keyboard. Simple breaking is instant.
  */
-fun TextView.quickBreaks() { breakStrategy = Layout.BREAK_STRATEGY_SIMPLE; hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE }
+fun TextView.quickBreaks() { breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE; hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE }
 
 /** A scrolling text or list that does not fit says so: its bottom fades and the scroll bar stays. */
 fun android.widget.ScrollView.showsMore() {

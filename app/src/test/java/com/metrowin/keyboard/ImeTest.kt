@@ -476,7 +476,7 @@ class ImeTest {
         assertEquals("the ", text)
     }
 
-    @Test fun swipeOverTheLettersWritesTheWord() {
+    private fun swipePath(): List<SwipePoint> {
         val kb = ime.keyboardView!!
         kb.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         kb.layout(0, 0, 1080, kb.measuredHeight)
@@ -488,6 +488,23 @@ class ImeTest {
             for (s in 0 until 10) pts += SwipePoint(a.x + (b.x - a.x) * s / 10f, a.y + (b.y - a.y) * s / 10f)
         }
         pts += centers.getValue(word.last())
+        return pts
+    }
+
+    @Test fun delayedSwipeCannotTypeInAnotherEditor() {
+        val pending = mutableListOf<Runnable>()
+        ime.worker = java.util.concurrent.Executor { pending += it }
+        ime.onSwipe(swipePath())
+        assertTrue(pending.isNotEmpty())
+        ime.worker = java.util.concurrent.Executor { it.run() }
+        start(pkg = "com.other")
+        pending.forEach { it.run() }
+        idle()
+        assertEquals("", text)
+    }
+
+    @Test fun swipeOverTheLettersWritesTheWord() {
+        val pts = swipePath()
         ime.onSwipe(pts); idle()
         assertEquals("grazie ", text)
     }
@@ -1398,5 +1415,41 @@ class ImeTest {
         idle()
         assertTrue(bar().slotsForTest().all { it == null })
         assertEquals("ciaoox uno", text)
+    }
+
+    @Test fun staleCodeCannotBeInserted() {
+        app.clipboard.addText("123456")
+        app.clipboard.clear()
+        ime.onSlot(Slot("123456", otp = true))
+        assertEquals("", text)
+    }
+
+    @Test fun deleteWordKeepsJoinedEmojiIntactForRestoreAndClearsOnEditorChange() {
+        val root = ime.onCreateInputView()
+        start()
+        val original = "ok 👩‍💻 "
+        box.setText(original)
+        box.setSelection(original.length)
+        ime.onBackspaceSlide(1)
+        assertEquals("ok ", text)
+        ime.onTool(Tool.EDIT)
+        val actions = find(root, com.metrowin.keyboard.ui.EditPanel::class.java)!!.listener!!
+        actions.onAction("restore")
+        assertEquals(original, text)
+        ime.onBackspaceSlide(1)
+        start(pkg = "other.app")
+        actions.onAction("restore")
+        assertEquals("", text)
+    }
+
+    @Test fun noLearningFieldsCannotRetainDeletedWords() {
+        val root = ime.onCreateInputView()
+        start(imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+        box.setText("private")
+        box.setSelection(7)
+        ime.onBackspaceSlide(1)
+        ime.onTool(Tool.EDIT)
+        find(root, com.metrowin.keyboard.ui.EditPanel::class.java)!!.listener!!.onAction("restore")
+        assertEquals("", text)
     }
 }

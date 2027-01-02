@@ -55,4 +55,49 @@ class BackupTest {
         assertThrows(Exception::class.java) { Backup.restore(c, ByteArrayInputStream("not a zip".toByteArray())) }
         assertThrows(Backup.Invalid::class.java) { Backup.restore(c, ByteArrayInputStream(zip("backup.json" to """{"format":"other","version":1,"prefs":[]}"""))) }
     }
+
+    @Test fun malformedSettingsLeaveExistingFilesAndPreferencesIntact() {
+        val original = File(c.filesDir, "user/it.txt")
+        original.parentFile!!.mkdirs()
+        original.writeText("original")
+        val prefs = KeyboardApp.of(c).prefs
+        prefs.putInt(K.KEY_HEIGHT, 130)
+        val bad = meta.second.replace("[]", """[{"k":"height","t":"unknown","v":123}]""")
+        val data = zip("backup.json" to bad, "files/user/it.txt" to "different")
+        assertThrows(Backup.Invalid::class.java) { Backup.restore(c, ByteArrayInputStream(data)) }
+        assertEquals("original", original.readText())
+        assertEquals(130, prefs.keyHeight)
+    }
+
+    @Test fun restoredProfilesAndClipsAreVisibleWithoutRestarting() {
+        val app = KeyboardApp.of(c)
+        app.profiles.save("travel")
+        app.clipboard.addText("remember")
+        val out = ByteArrayOutputStream()
+        Backup.write(c, out, setOf("settings", "clipboard"))
+        app.profiles.delete("travel")
+        app.clipboard.clear()
+        Backup.restore(c, out.toByteArray().inputStream())
+        assertTrue("travel" in app.profiles.names())
+        assertEquals("remember", app.clipboard.latestText()?.text)
+    }
+
+    @Test fun legacyArchivesLeaveProfilesAlone() {
+        val profiles = KeyboardApp.of(c).profiles
+        profiles.save("local")
+        Backup.restore(c, zip(meta).inputStream())
+        assertTrue("local" in profiles.names())
+    }
+
+    @Test fun restoreReplacesJapaneseHistoryInMemory() {
+        val ja = KeyboardApp.of(c).ja
+        ja.learn("はし", "橋")
+        val original = ja.history.serialize()
+        assertTrue(original.isNotEmpty())
+        val out = ByteArrayOutputStream()
+        Backup.write(c, out, setOf("words"))
+        ja.clearHistory()
+        Backup.restore(c, out.toByteArray().inputStream())
+        assertEquals(original, ja.history.serialize())
+    }
 }

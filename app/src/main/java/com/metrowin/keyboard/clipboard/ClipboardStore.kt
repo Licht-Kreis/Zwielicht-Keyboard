@@ -86,7 +86,21 @@ class ClipboardStore(
         return sorted ?: items.sortedWith(compareByDescending<ClipItem> { it.pinned }.thenByDescending { it.time }).also { sorted = it }
     }
 
-    @Synchronized fun size() = items.size
+    @Synchronized internal fun reload() {
+        items.clear()
+        sorted = null
+        dismissed.clear()
+        dir.mkdirs()
+        load()
+        loadDismissed()
+    }
+
+    @Synchronized fun latestText(): ClipItem? {
+        purge()
+        return items.asReversed().asSequence().filterNot { it.image }.maxByOrNull { it.time }
+    }
+
+    @Synchronized fun size(): Int { purge(); return items.size }
 
     /** The tags in use, in alphabetical order. */
     @Synchronized fun tags(): List<String> = items.mapNotNull { it.tag }.distinct().sorted()
@@ -108,15 +122,23 @@ class ClipboardStore(
      * [copied] is false when the text was only found on the phone's clipboard (keyboard opened), not just copied: then a text the user
      * deleted here is not brought back. [lifetimeMs] makes the item go away by itself after that long (0: it stays).
      */
-    fun addText(text: String, copied: Boolean = true, lifetimeMs: Long = 0): Boolean {
+    fun addText(text: String, copied: Boolean = true, lifetimeMs: Long = 0, timestamp: Long = 0): Boolean {
         val t = text.take(MAX_TEXT)
         if (t.isBlank()) return false
         synchronized(this) {
-            if (copied) { if (dismissed.remove(t)) saveDismissed() } else if (t in dismissed) return false
+            if (dismissed.isNotEmpty()) {
+                val key = fingerprint(t)
+                if (copied) { if (dismissed.remove(key)) saveDismissed() } else if (key in dismissed) return false
+            }
             val same = items.firstOrNull { !it.image && it.text == t }
-            val until = if (lifetimeMs > 0) now() + lifetimeMs else 0L
+            if (!copied && same != null) return false
+            val current = now()
+            val at = if (!copied && timestamp in 1..current) timestamp else current
+            val until = if (lifetimeMs > 0) at + lifetimeMs else 0L
+            val hours = expireHours()
+            if (!copied && (until in 1..current || (hours > 0 && current - at >= hours * 3_600_000L))) return false
             if (same != null) { same.time = now(); if (!same.pinned) same.expires = until }
-            else items += ClipItem(UUID.randomUUID().toString(), false, t, null, now(), false, null, until)
+            else items += ClipItem(UUID.randomUUID().toString(), false, t, null, at, false, null, until)
             trim()
         }
         changed()
@@ -223,21 +245,33 @@ class ClipboardStore(
 
     private fun deleteFile(item: ClipItem) { item.file?.let { File(dir, it).delete() } }
 
-    /** Remembers deleted texts: the phone's clipboard may still hold one, and reading it again must not restore it. Capped, oldest first out. */
+    private fun fingerprint(text: String) = java.util.Base64.getEncoder().encodeToString(
+        java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+    )
+
+    /** Remembers fingerprints of deleted texts: the phone's clipboard may still hold one, and reading it again must not restore it. Capped, oldest first out. */
     private fun dismiss(gone: List<ClipItem>) {
-        gone.mapNotNull { it.text }.forEach { dismissed.remove(it); dismissed.add(it) }
+        gone.mapNotNull { it.text?.let(::fingerprint) }.forEach { dismissed.remove(it); dismissed.add(it) }
         while (dismissed.size > MAX_DISMISSED) dismissed.remove(dismissed.first())
         saveDismissed()
     }
 
     private fun saveDismissed() {
-        runCatching { File(dir, "dismissed.json").writeText(JSONArray(dismissed.toList()).toString()) }
+        runCatching { File(dir, "dismissed.json").writeText(
+            JSONObject().put("fingerprints", JSONArray(dismissed.toList())).toString()
+        ) }
     }
 
     private fun loadDismissed() {
         runCatching {
-            val arr = JSONArray(File(dir, "dismissed.json").readText())
-            for (n in 0 until arr.length()) dismissed.add(arr.getString(n))
+            val raw = File(dir, "dismissed.json").readText().trim()
+            val legacy = raw.startsWith("[")
+            val arr = if (legacy) JSONArray(raw) else JSONObject(raw).getJSONArray("fingerprints")
+            for (n in 0 until arr.length()) {
+                val value = arr.getString(n)
+                dismissed.add(if (legacy) fingerprint(value) else value)
+            }
+            if (legacy) saveDismissed()
         }
     }
 
@@ -259,7 +293,7 @@ class ClipboardStore(
             for (n in 0 until arr.length()) {
                 val o = arr.getJSONObject(n)
                 val file = o.optString("file").ifEmpty { null }
-                if (file != null && !File(dir, file).exists()) continue
+                if (file != null && (File(file).name != file || !File(dir, file).isFile)) continue
                 items += ClipItem(
                     o.getString("id"), o.optBoolean("image"), o.optString("text").ifEmpty { null }, file, o.optLong("time"), o.optBoolean("pinned"),
                     o.optString("tag").ifEmpty { null }, o.optLong("expires"),

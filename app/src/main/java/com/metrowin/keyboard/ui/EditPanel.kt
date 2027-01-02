@@ -124,7 +124,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
         "up" to R.string.edit_up, "down" to R.string.edit_down)
     private val cycles = setOf("profile", "appHeight", "oneHand")
 
-    private inner class Tile(val action: PanelAction) : TextView(this@EditPanel.context) {
+    private inner class Tile(val action: PanelAction) : androidx.appcompat.widget.AppCompatTextView(this@EditPanel.context) {
         private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
         private val symbol = symbols[action.id]
         private val cycle = action.id in cycles

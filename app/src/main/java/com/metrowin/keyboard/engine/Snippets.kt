@@ -21,11 +21,12 @@ class Snippets(raw: String) {
     fun expand(word: String, locale: Locale, clipboard: () -> String?, now: Date = Date()): String? {
         val t = map[word] ?: return null
         if ('{' !in t) return t
+        val clip = if ("{clipboard}" in t) clipboard() ?: return null else ""
         return t.replace("{datetime}", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(now))
             .replace("{date}", DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(now))
             .replace("{time}", DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(now))
             .replace("{day}", java.text.SimpleDateFormat("EEEE", locale).format(now))
-            .replace("{clipboard}", clipboard().orEmpty())
+            .replace("{clipboard}", clip)
     }
 
     companion object {

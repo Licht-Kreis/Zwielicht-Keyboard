@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Typing, clipboard and recovery
+
+- Discard late swipe results when changing fields. Keep deleted text in the current editor only and skip private fields. Support Ctrl+Backspace and delete joined emoji as one unit with the word deletion action.
+- Keep pinned items at the top of clipboard history while offering the newest text in shortcuts. Mask verification codes and recheck them when tapped. Replace stored copies of dismissed text with fingerprints.
+- Include named profiles in settings backups, check the archive before replacing files and refresh clipboard and dictionary data after restoring.
+- Pause animated keyboard backgrounds and moving RGB waves during Battery Saver. Keep the selected settings.
+- Run Android Lint in CI alongside the debug tests.
+
+
 ### Keyboard surfaces and tools
 
 - Continue the Metro and Fluent backgrounds through the suggestion bar, tool panels and Appearance preview. All visible sections share one scene.

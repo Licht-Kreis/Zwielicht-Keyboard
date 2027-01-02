@@ -178,6 +178,12 @@ No account, ads or analytics. Predictions, touch calibration and personal conver
 
 Online GIF search and translation send the query or text to the provider you select. Live translation can send text while you type when enabled. Dictation uses your phone’s speech recogniser. Automatic update checks contact GitHub and can be disabled. Microphone, contacts and adaptive colour access are optional.
 
+**Battery Saver** pauses animated keyboard backgrounds and turns the moving RGB wave into a still rainbow. Both return to your chosen settings when Battery Saver ends.
+
+**Editing** supports Ctrl+Backspace on physical keyboards. Restore deleted text before leaving the current field. Private fields and apps that request no personalised learning disable this temporary buffer.
+
+**Settings backups** include named profiles. Older backups preserve profiles already on the phone.
+
 Keep exported backups private. They can contain clipboard entries, learned words, conversion history and service keys. [Privacy and permissions](PRIVACY.md) · [Report a security issue](SECURITY.md)
 
 ## Build from source
@@ -187,7 +193,7 @@ Use JDK 17, Android SDK platform 35 and Build Tools 36.0.0. The repository inclu
 ```sh
 git clone https://github.com/Licht-Kreis/Zwielicht-Keyboard.git
 cd Zwielicht-Keyboard
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleDebug lintDebug
 ```
 
 To compare a debug build with an installed release, run `./gradlew -PpreviewInstall=true assembleDebug`. Android lists the second keyboard as **Zwielicht Preview** (`com.zwielicht.keyboard.preview`). It has separate settings and learned words. If an earlier preview is already installed, use `./gradlew -PpreviewInstall=archive assembleDebug` to install **Zwielicht Archive** (`com.zwielicht.keyboard.preview.archive`) alongside it. The polish build uses `-PpreviewInstall=polish` and installs as **Zwielicht Polish**. All preview options affect debug builds only. To regenerate the theme screenshots, run `./gradlew testDebugUnitTest --tests '*SurfaceTest'` and look in `app/build/showcase/`.

@@ -4,8 +4,9 @@ package com.metrowin.keyboard.theme
 enum class BackdropMode(val code: String) {
     NONE("none"), STATIC("static"), ANIMATED("animated");
 
-    fun effective(colors: KeyboardColors, photo: Boolean = false): BackdropMode =
-        if (photo || colors.highContrast || colors.background == 0xff000000.toInt()) NONE else this
+    fun effective(colors: KeyboardColors, photo: Boolean = false, powerSave: Boolean = false): BackdropMode =
+        if (photo || colors.highContrast || colors.background == 0xff000000.toInt()) NONE
+        else if (powerSave && this == ANIMATED) STATIC else this
 
     companion object {
         fun from(value: String?) = entries.firstOrNull { it.code == value } ?: NONE

@@ -116,6 +116,8 @@ class SurfaceTest {
         val kb = KeyboardView(app)
         val colors = KeyboardTheme.resolve(app, p, true, null)
         kb.setColors(colors)
+        assertEquals(BackdropMode.STATIC, BackdropMode.ANIMATED.effective(colors, powerSave = true))
+        assertEquals(BackdropMode.ANIMATED, BackdropMode.ANIMATED.effective(colors))
         kb.setBackgroundImage(null, 50, p.keyboardBackdrop)
         assertNull(kb.background)
         val photo = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)

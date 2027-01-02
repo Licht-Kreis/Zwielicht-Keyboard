@@ -64,7 +64,7 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
             column.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             column.addView(kb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             // The preview shows; it does not type.
-            column.setOnTouchListener { _, _ -> true }
+            column.isClickable = true
             frame.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val content = frame.getChildAt(0) as LinearLayout

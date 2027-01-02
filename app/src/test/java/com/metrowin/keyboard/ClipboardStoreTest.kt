@@ -39,4 +39,35 @@ class ClipboardStoreTest {
         store().apply { addText("ciao"); remove(all().first().id) }
         assertFalse(store().addText("ciao", copied = false))
     }
+
+    @Test fun migrationRemovesRawDismissedTextAndStillRecognizesIt() {
+        val file = java.io.File(tmp.root, "dismissed.json")
+        file.writeText("""["old secret"]""")
+        assertFalse(store().addText("old secret", copied = false))
+        assertFalse(file.readText().contains("old secret"))
+        assertFalse(store().addText("old secret", copied = false))
+        assertTrue(store().addText("old secret"))
+    }
+
+    @Test fun pinnedClipsDoNotTakeOverShortcuts() {
+        var clock = 100L
+        val clips = ClipboardStore(tmp.root, { 10 }, { clock })
+        clips.addText("pinned")
+        clips.togglePin(clips.all().first().id)
+        clock++
+        clips.addText("new")
+        assertEquals("pinned", clips.all().first().text)
+        assertEquals("new", clips.latestText()?.text)
+    }
+
+    @Test fun observingClipboardCannotExtendCodeLifetime() {
+        var clock = 100L
+        val clips = ClipboardStore(tmp.root, { 10 }, { clock })
+        clips.addText("123456", lifetimeMs = 60L)
+        clock = 140L
+        assertFalse(clips.addText("123456", false, 60L, 100L))
+        clock = 161L
+        assertNull(clips.latestText())
+        assertFalse(clips.addText("123456", false, 60L, 100L))
+    }
 }

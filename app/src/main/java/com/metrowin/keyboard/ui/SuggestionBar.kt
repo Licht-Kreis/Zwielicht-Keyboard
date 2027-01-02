@@ -1093,7 +1093,7 @@ class SuggestionBar(context: Context) : View(context) {
         if (c.fluent) canvas.drawPath(voicePath, trace)
     }
 
-    private fun shown(s: Slot) = when { s.undo -> "↶ ${s.text}"; s.otp -> "🔑 ${s.text}"; s.translated -> "→ ${s.text}"; s.literal -> "“${s.text}”"; s.phrase -> s.text + " …"; else -> s.text }
+    private fun shown(s: Slot) = when { s.undo -> "↶ ${s.text}"; s.otp -> "🔑 ${com.metrowin.keyboard.clipboard.ClipKind.masked(s.text)}"; s.translated -> "→ ${s.text}"; s.literal -> "“${s.text}”"; s.phrase -> s.text + " …"; else -> s.text }
 
     private fun style(bold: Boolean, italic: Boolean) {
         paint.textSize = height * 0.38f

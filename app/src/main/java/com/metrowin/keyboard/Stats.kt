@@ -13,6 +13,13 @@ class Stats(private val prefs: Prefs, private val now: () -> Long = System::curr
     private var lastKeyAt = 0L
     private var lastChar: String? = null
 
+    internal fun resetCache() {
+        data = null
+        pending = 0
+        lastKeyAt = 0L
+        lastChar = null
+    }
+
     private fun load(): JSONObject = data ?: runCatching { JSONObject(prefs.string(K.STATS, "{}")) }.getOrDefault(JSONObject()).also { data = it }
 
     val on get() = prefs.statsOn

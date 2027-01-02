@@ -12,6 +12,14 @@ import java.util.Locale
  * any app; a field that does not report where the cursor is simply gets the actions that need no position.
  */
 class EditActions(private val connection: () -> InputConnection?, private val keys: (code: Int, meta: Int) -> Unit) {
+    var remember = false
+        set(value) {
+            field = value
+            if (!value) clearDeleted()
+        }
+
+    fun clearDeleted() { deletedRun = ""; deletedAt = 0L }
+
     private var deletedRun = ""
     private var deletedAt = 0L
 
@@ -26,7 +34,7 @@ class EditActions(private val connection: () -> InputConnection?, private val ke
 
     /** Remembers text that was deleted, so that "restore" can bring it back; deletions close together are one run. */
     fun noteDeleted(text: CharSequence) {
-        if (text.isEmpty()) return
+        if (!remember || text.isEmpty()) return
         val now = SystemClock.uptimeMillis()
         if (now - deletedAt > 4000) deletedRun = ""
         deletedAt = now
@@ -35,6 +43,7 @@ class EditActions(private val connection: () -> InputConnection?, private val ke
 
     /** The character (or emoji) before the cursor, to remember it before backspace removes it. */
     fun noteBackspace() {
+        if (!remember) return
         val c = connection() ?: return
         val sel = c.getSelectedText(0)
         if (!sel.isNullOrEmpty()) { noteDeleted(sel); return }
@@ -45,7 +54,7 @@ class EditActions(private val connection: () -> InputConnection?, private val ke
 
     fun restore(): Boolean {
         if (deletedRun.isEmpty() || SystemClock.uptimeMillis() - deletedAt > 300_000) return false
-        connection()?.commitText(deletedRun, 1)
+        if (connection()?.commitText(deletedRun, 1) != true) return false
         deletedRun = ""
         return true
     }
@@ -100,7 +109,9 @@ class EditActions(private val connection: () -> InputConnection?, private val ke
         if (t.isNullOrEmpty()) return
         val s = t.toString()
         val upper = s.uppercase(locale); val lower = s.lowercase(locale)
-        val title = lower.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(locale) } }
+        val title = Regex("""\p{L}[\p{L}\p{M}’']*""").replace(lower) { match ->
+            match.value.replaceFirstChar { it.titlecase(locale) }
+        }
         val next = when { s == lower && s != title -> title; s == title && s != upper -> upper; else -> lower }
         val start = selection()?.first
         c.commitText(next, 1)
@@ -115,7 +126,12 @@ class EditActions(private val connection: () -> InputConnection?, private val ke
         if (before.isEmpty()) return false
         var i = before.length
         while (i > 0 && before[i - 1].isWhitespace()) i--
-        if (i > 0 && isWord(before[i - 1])) while (i > 0 && isWord(before[i - 1])) i-- else if (i > 0) i--
+        if (i > 0 && isWord(before[i - 1])) while (i > 0 && isWord(before[i - 1])) i-- else if (i > 0) {
+            // A flag or joined emoji can occupy multiple UTF-16 units.
+            i = android.icu.text.BreakIterator.getCharacterInstance().apply {
+                setText(before.toString())
+            }.preceding(i).coerceAtLeast(0)
+        }
         val n = (before.length - i).coerceAtLeast(1)
         noteDeleted(before.substring(before.length - n))
         c.deleteSurroundingText(n, 0)
@@ -141,8 +157,10 @@ class EditActions(private val connection: () -> InputConnection?, private val ke
         // The line break that ends the line goes with it; on the last line, the one before it.
         val la = if (ai < 0) after.length else ai + 1
         val extra = if (ai < 0 && lb < before.length) 1 else 0
-        noteDeleted(before.substring(before.length - lb - extra) + after.substring(0, la))
-        c.deleteSurroundingText(lb + extra, la)
+        val selected = c.getSelectedText(0)?.toString().orEmpty()
+        if (!c.deleteSurroundingText(lb + extra, la)) return
+        val kept = selected.isNotEmpty() && !c.commitText("", 1)
+        noteDeleted(before.substring(before.length - lb - extra) + (if (kept) "" else selected) + after.substring(0, la))
     }
 
     fun moveWord(dir: Int, select: Boolean = false) {
